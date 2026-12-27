@@ -1,64 +1,45 @@
-const { getDb } = require('../config/db');
+const Campaign = require('../models/campaign.model');
+const CampaignUpdate = require('../models/campaignUpdate.model');
 const AppError = require('../utils/AppError');
 const { sendSuccess } = require('../utils/response');
 
-function createCampaignUpdate(req, res, next) {
+async function createCampaignUpdate(req, res, next) {
   try {
-    const db = getDb();
     const { campaignId, title, content, milestonePercent = 0 } = req.body;
 
-    const campaign = db
-      .prepare(
-        `SELECT c.*, n.coordinator_id
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(Number(campaignId));
-
+    const campaign = await Campaign.findById(campaignId).populate('ngo');
     if (!campaign) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    if (req.user.role !== 'admin' && campaign.coordinator_id !== req.user.id) {
+    if (req.user.role !== 'admin' && campaign.ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only post updates for your own NGO campaigns'));
     }
 
-    const result = db
-      .prepare(
-        `INSERT INTO campaign_updates (campaign_id, author_id, title, content, milestone_percent)
-         VALUES (?, ?, ?, ?, ?)`
-      )
-      .run(Number(campaignId), req.user.id, title.trim(), content.trim(), milestonePercent);
+    const created = await CampaignUpdate.create({
+      campaign: campaign._id,
+      author: req.user.id,
+      title: title.trim(),
+      content: content.trim(),
+      milestonePercent,
+    });
 
-    const created = db
-      .prepare(
-        `SELECT cu.*, c.title AS campaign_title, u.name AS author_name
-         FROM campaign_updates cu
-         INNER JOIN campaigns c ON cu.campaign_id = c.id
-         INNER JOIN users u ON cu.author_id = u.id
-         WHERE cu.id = ?`
-      )
-      .get(Number(result.lastInsertRowid));
+    const populated = await CampaignUpdate.findById(created._id)
+      .populate('campaign', 'title')
+      .populate('author', 'name email');
 
-    return sendSuccess(res, 201, 'Campaign update posted successfully', created);
+    return sendSuccess(res, 201, 'Campaign update posted successfully', populated);
   } catch (err) {
     return next(err);
   }
 }
 
-function getAllCampaignUpdates(req, res, next) {
+async function getAllCampaignUpdates(_req, res, next) {
   try {
-    const db = getDb();
-    const updates = db
-      .prepare(
-        `SELECT cu.*, c.title AS campaign_title, u.name AS author_name
-         FROM campaign_updates cu
-         INNER JOIN campaigns c ON cu.campaign_id = c.id
-         INNER JOIN users u ON cu.author_id = u.id
-         ORDER BY cu.created_at DESC, cu.id DESC`
-      )
-      .all();
+    const updates = await CampaignUpdate.find()
+      .populate('campaign', 'title')
+      .populate('author', 'name email')
+      .sort({ createdAt: -1 });
 
     return sendSuccess(res, 200, 'Campaign updates retrieved successfully', updates);
   } catch (err) {
@@ -66,26 +47,17 @@ function getAllCampaignUpdates(req, res, next) {
   }
 }
 
-function getUpdatesByCampaign(req, res, next) {
+async function getUpdatesByCampaign(req, res, next) {
   try {
-    const db = getDb();
-    const campaignId = Number(req.params.campaignId);
-
-    const campaign = db.prepare('SELECT id FROM campaigns WHERE id = ?').get(campaignId);
+    const campaign = await Campaign.findById(req.params.campaignId);
     if (!campaign) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    const updates = db
-      .prepare(
-        `SELECT cu.*, c.title AS campaign_title, u.name AS author_name
-         FROM campaign_updates cu
-         INNER JOIN campaigns c ON cu.campaign_id = c.id
-         INNER JOIN users u ON cu.author_id = u.id
-         WHERE cu.campaign_id = ?
-         ORDER BY cu.created_at DESC, cu.id DESC`
-      )
-      .all(campaignId);
+    const updates = await CampaignUpdate.find({ campaign: campaign._id })
+      .populate('campaign', 'title')
+      .populate('author', 'name email')
+      .sort({ createdAt: -1 });
 
     return sendSuccess(res, 200, 'Campaign updates retrieved successfully', updates);
   } catch (err) {
@@ -93,18 +65,11 @@ function getUpdatesByCampaign(req, res, next) {
   }
 }
 
-function getCampaignUpdateById(req, res, next) {
+async function getCampaignUpdateById(req, res, next) {
   try {
-    const db = getDb();
-    const update = db
-      .prepare(
-        `SELECT cu.*, c.title AS campaign_title, u.name AS author_name
-         FROM campaign_updates cu
-         INNER JOIN campaigns c ON cu.campaign_id = c.id
-         INNER JOIN users u ON cu.author_id = u.id
-         WHERE cu.id = ?`
-      )
-      .get(Number(req.params.id));
+    const update = await CampaignUpdate.findById(req.params.id)
+      .populate('campaign', 'title')
+      .populate('author', 'name email');
 
     if (!update) {
       return next(new AppError(404, 'Campaign update not found'));
@@ -116,71 +81,48 @@ function getCampaignUpdateById(req, res, next) {
   }
 }
 
-function updateCampaignUpdate(req, res, next) {
+async function updateCampaignUpdate(req, res, next) {
   try {
-    const db = getDb();
-    const updateId = Number(req.params.id);
-
-    const existing = db
-      .prepare(
-        `SELECT cu.*, n.coordinator_id
-         FROM campaign_updates cu
-         INNER JOIN campaigns c ON cu.campaign_id = c.id
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE cu.id = ?`
-      )
-      .get(updateId);
+    const existing = await CampaignUpdate.findById(req.params.id).populate({
+      path: 'campaign',
+      populate: { path: 'ngo' },
+    });
 
     if (!existing) {
       return next(new AppError(404, 'Campaign update not found'));
     }
 
-    if (req.user.role !== 'admin' && existing.coordinator_id !== req.user.id) {
+    if (req.user.role !== 'admin' && existing.campaign.ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only edit updates for your own NGO campaigns'));
     }
 
-    db.prepare(
-      `UPDATE campaign_updates
-       SET title = ?, content = ?, milestone_percent = ?
-       WHERE id = ?`
-    ).run(
-      req.body.title !== undefined ? req.body.title.trim() : existing.title,
-      req.body.content !== undefined ? req.body.content.trim() : existing.content,
-      req.body.milestonePercent !== undefined ? req.body.milestonePercent : existing.milestone_percent,
-      updateId
-    );
+    if (req.body.title !== undefined) existing.title = req.body.title.trim();
+    if (req.body.content !== undefined) existing.content = req.body.content.trim();
+    if (req.body.milestonePercent !== undefined) existing.milestonePercent = req.body.milestonePercent;
 
-    const updated = db.prepare('SELECT * FROM campaign_updates WHERE id = ?').get(updateId);
-    return sendSuccess(res, 200, 'Campaign update edited successfully', updated);
+    await existing.save();
+    return sendSuccess(res, 200, 'Campaign update edited successfully', existing);
   } catch (err) {
     return next(err);
   }
 }
 
-function deleteCampaignUpdate(req, res, next) {
+async function deleteCampaignUpdate(req, res, next) {
   try {
-    const db = getDb();
-    const updateId = Number(req.params.id);
-
-    const existing = db
-      .prepare(
-        `SELECT cu.*, n.coordinator_id
-         FROM campaign_updates cu
-         INNER JOIN campaigns c ON cu.campaign_id = c.id
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE cu.id = ?`
-      )
-      .get(updateId);
+    const existing = await CampaignUpdate.findById(req.params.id).populate({
+      path: 'campaign',
+      populate: { path: 'ngo' },
+    });
 
     if (!existing) {
       return next(new AppError(404, 'Campaign update not found'));
     }
 
-    if (req.user.role !== 'admin' && existing.coordinator_id !== req.user.id) {
+    if (req.user.role !== 'admin' && existing.campaign.ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only delete updates for your own NGO campaigns'));
     }
 
-    db.prepare('DELETE FROM campaign_updates WHERE id = ?').run(updateId);
+    await existing.deleteOne();
     return sendSuccess(res, 204, 'Campaign update deleted');
   } catch (err) {
     return next(err);

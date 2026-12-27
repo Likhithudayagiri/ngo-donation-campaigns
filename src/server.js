@@ -1,10 +1,11 @@
 const env = require('./config/env');
-const { initDatabase } = require('./config/db');
+const { connectDatabase } = require('./config/db');
 const app = require('./app');
 
 async function startServer() {
   try {
-    await initDatabase(env.sqliteDbPath);
+    await connectDatabase(env.mongodbUri);
+    console.log('Connected to MongoDB');
     app.listen(env.port, () => {
       console.log(`Server listening on port ${env.port} (${env.nodeEnv})`);
     });

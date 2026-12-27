@@ -1,51 +1,39 @@
-const { getDb } = require('../config/db');
+const Ngo = require('../models/ngo.model');
 const AppError = require('../utils/AppError');
 const { sendSuccess } = require('../utils/response');
 
-function createNgo(req, res, next) {
+async function createNgo(req, res, next) {
   try {
-    const db = getDb();
     const { name, registrationNumber, email, city, description } = req.body;
     const regNo = registrationNumber.trim().toUpperCase();
 
-    const existing = db.prepare('SELECT id FROM ngos WHERE registration_number = ?').get(regNo);
+    const existing = await Ngo.findOne({ registrationNumber: regNo });
     if (existing) {
       return next(new AppError(409, 'An NGO with this registration number already exists'));
     }
 
-    const result = db
-      .prepare(
-        `INSERT INTO ngos (name, registration_number, email, city, description, coordinator_id)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(name.trim(), regNo, email.trim().toLowerCase(), city.trim(), description.trim(), req.user.id);
+    const created = await Ngo.create({
+      name: name.trim(),
+      registrationNumber: regNo,
+      email: email.trim().toLowerCase(),
+      city: city.trim(),
+      description: description.trim(),
+      coordinator: req.user.id,
+    });
 
-    const ngo = db
-      .prepare(
-        `SELECT n.*, u.name AS coordinator_name, u.email AS coordinator_email
-         FROM ngos n
-         INNER JOIN users u ON n.coordinator_id = u.id
-         WHERE n.id = ?`
-      )
-      .get(Number(result.lastInsertRowid));
-
+    const ngo = await Ngo.findById(created._id).populate('coordinator', 'name email role');
     return sendSuccess(res, 201, 'NGO created and awaiting admin verification', ngo);
   } catch (err) {
     return next(err);
   }
 }
 
-function getAllNgos(req, res, next) {
+async function getAllNgos(_req, res, next) {
   try {
-    const db = getDb();
-    const ngos = db
-      .prepare(
-        `SELECT n.*, u.name AS coordinator_name, u.email AS coordinator_email
-         FROM ngos n
-         INNER JOIN users u ON n.coordinator_id = u.id
-         ORDER BY n.created_at DESC, n.id DESC`
-      )
-      .all();
+    const ngos = await Ngo.find()
+      .populate('coordinator', 'name email role')
+      .populate('verifiedBy', 'name email')
+      .sort({ createdAt: -1 });
 
     return sendSuccess(res, 200, 'NGOs retrieved successfully', ngos);
   } catch (err) {
@@ -53,17 +41,11 @@ function getAllNgos(req, res, next) {
   }
 }
 
-function getNgoById(req, res, next) {
+async function getNgoById(req, res, next) {
   try {
-    const db = getDb();
-    const ngo = db
-      .prepare(
-        `SELECT n.*, u.name AS coordinator_name, u.email AS coordinator_email
-         FROM ngos n
-         INNER JOIN users u ON n.coordinator_id = u.id
-         WHERE n.id = ?`
-      )
-      .get(Number(req.params.id));
+    const ngo = await Ngo.findById(req.params.id)
+      .populate('coordinator', 'name email role')
+      .populate('verifiedBy', 'name email');
 
     if (!ngo) {
       return next(new AppError(404, 'NGO not found'));
@@ -75,79 +57,66 @@ function getNgoById(req, res, next) {
   }
 }
 
-function updateNgo(req, res, next) {
+async function updateNgo(req, res, next) {
   try {
-    const db = getDb();
-    const ngoId = Number(req.params.id);
-    const existing = db.prepare('SELECT * FROM ngos WHERE id = ?').get(ngoId);
-
+    const existing = await Ngo.findById(req.params.id);
     if (!existing) {
       return next(new AppError(404, 'NGO not found'));
     }
 
-    if (req.user.role !== 'admin' && existing.coordinator_id !== req.user.id) {
+    if (req.user.role !== 'admin' && existing.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only update your own NGO'));
     }
 
-    const updatedName = req.body.name !== undefined ? req.body.name.trim() : existing.name;
-    const updatedEmail = req.body.email !== undefined ? req.body.email.trim().toLowerCase() : existing.email;
-    const updatedCity = req.body.city !== undefined ? req.body.city.trim() : existing.city;
-    const updatedDescription =
-      req.body.description !== undefined ? req.body.description.trim() : existing.description;
+    if (req.body.name !== undefined) existing.name = req.body.name.trim();
+    if (req.body.email !== undefined) existing.email = req.body.email.trim().toLowerCase();
+    if (req.body.city !== undefined) existing.city = req.body.city.trim();
+    if (req.body.description !== undefined) existing.description = req.body.description.trim();
 
-    db.prepare(
-      `UPDATE ngos
-       SET name = ?, email = ?, city = ?, description = ?
-       WHERE id = ?`
-    ).run(updatedName, updatedEmail, updatedCity, updatedDescription, ngoId);
-
-    const updated = db.prepare('SELECT * FROM ngos WHERE id = ?').get(ngoId);
+    await existing.save();
+    const updated = await Ngo.findById(existing._id).populate('coordinator', 'name email role');
     return sendSuccess(res, 200, 'NGO updated successfully', updated);
   } catch (err) {
     return next(err);
   }
 }
 
-function verifyNgo(req, res, next) {
+async function verifyNgo(req, res, next) {
   try {
-    const db = getDb();
-    const ngoId = Number(req.params.id);
     const { verificationStatus } = req.body;
-
-    const existing = db.prepare('SELECT * FROM ngos WHERE id = ?').get(ngoId);
+    const existing = await Ngo.findById(req.params.id);
     if (!existing) {
       return next(new AppError(404, 'NGO not found'));
     }
 
-    const isVerified = verificationStatus === 'verified' ? 1 : 0;
-    db.prepare(
-      `UPDATE ngos
-       SET is_verified = ?, verification_status = ?, verified_by = ?, verified_at = datetime('now')
-       WHERE id = ?`
-    ).run(isVerified, verificationStatus, req.user.id, ngoId);
+    existing.isVerified = verificationStatus === 'verified';
+    existing.verificationStatus = verificationStatus;
+    existing.verifiedBy = req.user.id;
+    existing.verifiedAt = new Date();
+    await existing.save();
 
-    const updated = db.prepare('SELECT * FROM ngos WHERE id = ?').get(ngoId);
+    const updated = await Ngo.findById(existing._id)
+      .populate('coordinator', 'name email')
+      .populate('verifiedBy', 'name email');
+
     return sendSuccess(res, 200, `NGO ${verificationStatus} successfully`, updated);
   } catch (err) {
     return next(err);
   }
 }
 
-function deleteNgo(req, res, next) {
+async function deleteNgo(req, res, next) {
   try {
-    const db = getDb();
-    const ngoId = Number(req.params.id);
-    const existing = db.prepare('SELECT * FROM ngos WHERE id = ?').get(ngoId);
-
+    const existing = await Ngo.findById(req.params.id);
     if (!existing) {
       return next(new AppError(404, 'NGO not found'));
     }
 
-    if (req.user.role !== 'admin' && existing.coordinator_id !== req.user.id) {
+    if (req.user.role !== 'admin' && existing.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only delete your own NGO'));
     }
 
-    db.prepare('DELETE FROM ngos WHERE id = ?').run(ngoId);
+    await existing.deleteOne();
     return sendSuccess(res, 204, 'NGO deleted');
   } catch (err) {
     return next(err);

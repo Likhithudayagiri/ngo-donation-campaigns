@@ -860,13 +860,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/ngos/999999",
+              "raw": "{{baseUrl}}/ngos/000000000000000000000001",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "ngos",
-                "999999"
+                "000000000000000000000001"
               ]
             }
           },
@@ -877,6 +877,39 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get NGO Invalid ID (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ngos/invalid-id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ngos",
+                "invalid-id"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
                 ]
               }
             }
@@ -1243,6 +1276,123 @@
           ]
         },
         {
+          "name": "Query Campaigns Search, Filter, Sort & Paginate (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns?search=water&cause=Clean Water&city=Hyderabad&minPercentFunded=0&maxPercentFunded=100&sortBy=target&order=asc&page=1&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "water"
+                },
+                {
+                  "key": "cause",
+                  "value": "Clean Water"
+                },
+                {
+                  "key": "city",
+                  "value": "Hyderabad"
+                },
+                {
+                  "key": "minPercentFunded",
+                  "value": "0"
+                },
+                {
+                  "key": "maxPercentFunded",
+                  "value": "100"
+                },
+                {
+                  "key": "sortBy",
+                  "value": "target"
+                },
+                {
+                  "key": "order",
+                  "value": "asc"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Pagination meta present\", () => pm.expect(pm.response.json().meta).to.have.property(\"total\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Query Campaigns Invalid Params (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns?sortBy=invalidField&minPercentFunded=80&maxPercentFunded=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns"
+              ],
+              "query": [
+                {
+                  "key": "sortBy",
+                  "value": "invalidField"
+                },
+                {
+                  "key": "minPercentFunded",
+                  "value": "80"
+                },
+                {
+                  "key": "maxPercentFunded",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "List Campaigns Unauthorized (401)",
           "request": {
             "method": "GET",
@@ -1303,7 +1453,7 @@
           ]
         },
         {
-          "name": "Get Campaign Details JOIN (200)",
+          "name": "Get Campaign Details Populate (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1347,13 +1497,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/campaigns/999999",
+              "raw": "{{baseUrl}}/campaigns/000000000000000000000001",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "campaigns",
-                "999999"
+                "000000000000000000000001"
               ]
             }
           },
@@ -2819,13 +2969,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/ngos/999999",
+              "raw": "{{baseUrl}}/ngos/000000000000000000000001",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "ngos",
-                "999999"
+                "000000000000000000000001"
               ]
             }
           },

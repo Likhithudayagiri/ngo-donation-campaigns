@@ -3,7 +3,7 @@ const campaignUpdateController = require('../controllers/campaignUpdate.controll
 const authenticate = require('../middleware/auth.middleware');
 const authorize = require('../middleware/role.middleware');
 const {
-  validatePositiveIntParam,
+  validateObjectIdParam,
   validateCreateCampaignUpdate,
   validateUpdateCampaignUpdate,
 } = require('../middleware/validate.middleware');
@@ -22,26 +22,26 @@ router.get('/', authorize('admin', 'ngo_coordinator', 'donor'), campaignUpdateCo
 router.get(
   '/campaign/:campaignId',
   authorize('admin', 'ngo_coordinator', 'donor'),
-  validatePositiveIntParam('campaignId'),
+  validateObjectIdParam('campaignId'),
   campaignUpdateController.getUpdatesByCampaign
 );
 router.get(
   '/:id',
   authorize('admin', 'ngo_coordinator', 'donor'),
-  validatePositiveIntParam('id'),
+  validateObjectIdParam('id'),
   campaignUpdateController.getCampaignUpdateById
 );
 router.put(
   '/:id',
   authorize('ngo_coordinator', 'admin'),
-  validatePositiveIntParam('id'),
+  validateObjectIdParam('id'),
   validateUpdateCampaignUpdate,
   campaignUpdateController.updateCampaignUpdate
 );
 router.delete(
   '/:id',
   authorize('ngo_coordinator', 'admin'),
-  validatePositiveIntParam('id'),
+  validateObjectIdParam('id'),
   campaignUpdateController.deleteCampaignUpdate
 );
 

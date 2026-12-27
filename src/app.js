@@ -16,9 +16,9 @@ app.use(express.json({ limit: '1mb' }));
 app.use(requestLogger);
 
 app.get('/health', (_req, res) => {
-  sendSuccess(res, 200, 'NGO Donation Campaigns API (SQLite Phase 1) is running', {
+  sendSuccess(res, 200, 'NGO Donation Campaigns API (MongoDB Phase 2) is running', {
     status: 'ok',
-    database: 'sqlite',
+    database: 'mongodb',
   });
 });
 

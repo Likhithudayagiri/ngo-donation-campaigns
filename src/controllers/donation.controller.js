@@ -1,6 +1,9 @@
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { getDb } = require('../config/db');
+const Campaign = require('../models/campaign.model');
+const Donation = require('../models/donation.model');
+const Receipt = require('../models/receipt.model');
+const Ngo = require('../models/ngo.model');
 const env = require('../config/env');
 const AppError = require('../utils/AppError');
 const { sendSuccess } = require('../utils/response');
@@ -9,23 +12,14 @@ const { streamDonationsToWritable, streamMaskCsvFile } = require('../utils/csvSt
 
 async function createDonation(req, res, next) {
   try {
-    const db = getDb();
     const { campaignId, amount, paymentMethod = 'upi', message = '' } = req.body;
 
-    const campaign = db
-      .prepare(
-        `SELECT c.*, n.name AS ngo_name, n.registration_number AS ngo_registration_number, n.is_verified AS ngo_is_verified
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(Number(campaignId));
-
+    const campaign = await Campaign.findById(campaignId).populate('ngo');
     if (!campaign) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    if (campaign.ngo_is_verified !== 1) {
+    if (!campaign.ngo || !campaign.ngo.isVerified) {
       return next(new AppError(403, 'Cannot donate to a campaign of an unverified NGO'));
     }
 
@@ -33,70 +27,51 @@ async function createDonation(req, res, next) {
       return next(new AppError(400, `Cannot donate to a campaign with status '${campaign.status}'`));
     }
 
+    const donation = await Donation.create({
+      campaign: campaign._id,
+      donor: req.user.id,
+      amount,
+      paymentMethod,
+      message: message.trim(),
+      status: 'completed',
+    });
+
+    await Campaign.findByIdAndUpdate(campaign._id, { $inc: { raisedAmount: amount } });
+
     const receiptNumber = `RCPT-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-    const issuedAt = new Date().toISOString();
+    const issuedAt = new Date();
 
-    let donationId;
-    let receiptId;
+    const { filePath } = await generateReceiptFile({
+      receiptNumber,
+      issuedAt: issuedAt.toISOString(),
+      donorName: req.user.name,
+      donorEmail: req.user.email,
+      ngoName: campaign.ngo.name,
+      ngoRegistrationNumber: campaign.ngo.registrationNumber,
+      campaignTitle: campaign.title,
+      amount,
+      paymentMethod,
+      donationId: donation._id.toString(),
+      notes: message.trim(),
+    });
 
-    db.exec('BEGIN');
-    try {
-      const donationResult = db
-        .prepare(
-          `INSERT INTO donations (campaign_id, donor_id, donor_email, amount, payment_method, message, status)
-           VALUES (?, ?, ?, ?, ?, ?, 'completed')`
-        )
-        .run(Number(campaignId), req.user.id, req.user.email, amount, paymentMethod, message.trim());
+    const receipt = await Receipt.create({
+      donation: donation._id,
+      donor: req.user.id,
+      campaign: campaign._id,
+      receiptNumber,
+      filePath,
+      issuedBy: req.user.id,
+      notes: message.trim(),
+      issuedAt,
+    });
 
-      donationId = Number(donationResult.lastInsertRowid);
-
-      db.prepare('UPDATE campaigns SET raised_amount = raised_amount + ? WHERE id = ?').run(
-        amount,
-        Number(campaignId)
-      );
-
-      const { filePath } = await generateReceiptFile({
-        receiptNumber,
-        issuedAt,
-        donorName: req.user.name,
-        donorEmail: req.user.email,
-        ngoName: campaign.ngo_name,
-        ngoRegistrationNumber: campaign.ngo_registration_number,
-        campaignTitle: campaign.title,
-        amount,
-        paymentMethod,
-        donationId,
-        notes: message.trim(),
-      });
-
-      const receiptResult = db
-        .prepare(
-          `INSERT INTO receipts (donation_id, donor_id, campaign_id, receipt_number, file_path, issued_by, notes, issued_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(
-          donationId,
-          req.user.id,
-          Number(campaignId),
-          receiptNumber,
-          filePath,
-          req.user.id,
-          message.trim(),
-          issuedAt
-        );
-
-      receiptId = Number(receiptResult.lastInsertRowid);
-      db.exec('COMMIT');
-    } catch (txErr) {
-      db.exec('ROLLBACK');
-      throw txErr;
-    }
-
-    const donation = db.prepare('SELECT * FROM donations WHERE id = ?').get(donationId);
-    const receipt = db.prepare('SELECT * FROM receipts WHERE id = ?').get(receiptId);
+    const populatedDonation = await Donation.findById(donation._id)
+      .populate('campaign', 'title cause city targetAmount raisedAmount')
+      .populate('donor', 'name email');
 
     return sendSuccess(res, 201, 'Donation recorded and receipt generated', {
-      donation,
+      donation: populatedDonation,
       receipt,
     });
   } catch (err) {
@@ -104,85 +79,45 @@ async function createDonation(req, res, next) {
   }
 }
 
-function getAllDonations(req, res, next) {
+async function getAllDonations(req, res, next) {
   try {
-    const db = getDb();
-    let rows;
+    let filter = {};
 
-    if (req.user.role === 'admin') {
-      rows = db
-        .prepare(
-          `SELECT d.*, c.title AS campaign_title, u.name AS donor_name
-           FROM donations d
-           INNER JOIN campaigns c ON d.campaign_id = c.id
-           INNER JOIN users u ON d.donor_id = u.id
-           ORDER BY d.donated_at DESC, d.id DESC`
-        )
-        .all();
+    if (req.user.role === 'donor') {
+      filter = { donor: req.user.id };
     } else if (req.user.role === 'ngo_coordinator') {
-      rows = db
-        .prepare(
-          `SELECT d.*, c.title AS campaign_title, u.name AS donor_name
-           FROM donations d
-           INNER JOIN campaigns c ON d.campaign_id = c.id
-           INNER JOIN ngos n ON c.ngo_id = n.id
-           INNER JOIN users u ON d.donor_id = u.id
-           WHERE n.coordinator_id = ?
-           ORDER BY d.donated_at DESC, d.id DESC`
-        )
-        .all(req.user.id);
-    } else {
-      rows = db
-        .prepare(
-          `SELECT d.*, c.title AS campaign_title, u.name AS donor_name
-           FROM donations d
-           INNER JOIN campaigns c ON d.campaign_id = c.id
-           INNER JOIN users u ON d.donor_id = u.id
-           WHERE d.donor_id = ?
-           ORDER BY d.donated_at DESC, d.id DESC`
-        )
-        .all(req.user.id);
+      const myNgos = await Ngo.find({ coordinator: req.user.id }).select('_id');
+      const ngoIds = myNgos.map((n) => n._id);
+      const myCampaigns = await Campaign.find({ ngo: { $in: ngoIds } }).select('_id');
+      filter = { campaign: { $in: myCampaigns.map((c) => c._id) } };
     }
 
-    return sendSuccess(res, 200, 'Donations retrieved successfully', rows);
+    const donations = await Donation.find(filter)
+      .populate('campaign', 'title cause city')
+      .populate('donor', 'name email')
+      .sort({ donatedAt: -1, createdAt: -1 });
+
+    return sendSuccess(res, 200, 'Donations retrieved successfully', donations);
   } catch (err) {
     return next(err);
   }
 }
 
-function getDonationsByCampaign(req, res, next) {
+async function getDonationsByCampaign(req, res, next) {
   try {
-    const db = getDb();
-    const campaignId = Number(req.params.campaignId);
-
-    const campaign = db
-      .prepare(
-        `SELECT c.id, c.title, n.coordinator_id
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(campaignId);
-
+    const campaign = await Campaign.findById(req.params.campaignId).populate('ngo');
     if (!campaign) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    if (req.user.role === 'ngo_coordinator' && campaign.coordinator_id !== req.user.id) {
+    if (req.user.role === 'ngo_coordinator' && campaign.ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only view donations for your own NGO campaigns'));
     }
 
-    const donations = db
-      .prepare(
-        `SELECT d.*, u.name AS donor_name, c.title AS campaign_title, n.name AS ngo_name
-         FROM donations d
-         INNER JOIN users u ON d.donor_id = u.id
-         INNER JOIN campaigns c ON d.campaign_id = c.id
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE d.campaign_id = ?
-         ORDER BY d.donated_at DESC, d.id DESC`
-      )
-      .all(campaignId);
+    const donations = await Donation.find({ campaign: campaign._id })
+      .populate('donor', 'name email')
+      .populate('campaign', 'title cause targetAmount raisedAmount')
+      .sort({ donatedAt: -1 });
 
     return sendSuccess(res, 200, 'Campaign donations retrieved successfully', donations);
   } catch (err) {
@@ -190,28 +125,27 @@ function getDonationsByCampaign(req, res, next) {
   }
 }
 
-function getDonationById(req, res, next) {
+async function getDonationById(req, res, next) {
   try {
-    const db = getDb();
-    const donation = db
-      .prepare(
-        `SELECT d.*, c.title AS campaign_title, n.coordinator_id, u.name AS donor_name
-         FROM donations d
-         INNER JOIN campaigns c ON d.campaign_id = c.id
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         INNER JOIN users u ON d.donor_id = u.id
-         WHERE d.id = ?`
-      )
-      .get(Number(req.params.id));
+    const donation = await Donation.findById(req.params.id)
+      .populate({
+        path: 'campaign',
+        select: 'title ngo',
+        populate: { path: 'ngo', select: 'name coordinator' },
+      })
+      .populate('donor', 'name email');
 
     if (!donation) {
       return next(new AppError(404, 'Donation not found'));
     }
 
-    if (req.user.role === 'donor' && donation.donor_id !== req.user.id) {
+    if (req.user.role === 'donor' && donation.donor._id.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only view your own donations'));
     }
-    if (req.user.role === 'ngo_coordinator' && donation.coordinator_id !== req.user.id) {
+    if (
+      req.user.role === 'ngo_coordinator' &&
+      donation.campaign.ngo.coordinator.toString() !== req.user.id
+    ) {
       return next(new AppError(403, 'You can only view donations for your own NGO campaigns'));
     }
 
@@ -221,80 +155,46 @@ function getDonationById(req, res, next) {
   }
 }
 
-function updateDonation(req, res, next) {
+async function updateDonation(req, res, next) {
   try {
-    const db = getDb();
-    const donationId = Number(req.params.id);
-    const existing = db.prepare('SELECT * FROM donations WHERE id = ?').get(donationId);
-
+    const existing = await Donation.findById(req.params.id);
     if (!existing) {
       return next(new AppError(404, 'Donation not found'));
     }
 
-    if (req.user.role !== 'admin' && existing.donor_id !== req.user.id) {
+    if (req.user.role !== 'admin' && existing.donor.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only update your own donations'));
     }
 
-    const nextMessage = req.body.message !== undefined ? req.body.message.trim() : existing.message;
-    const nextStatus = req.body.status !== undefined ? req.body.status : existing.status;
+    const prevStatus = existing.status;
+    if (req.body.message !== undefined) existing.message = req.body.message.trim();
+    if (req.body.status !== undefined) existing.status = req.body.status;
+    await existing.save();
 
-    db.exec('BEGIN');
-    try {
-      db.prepare('UPDATE donations SET message = ?, status = ? WHERE id = ?').run(
-        nextMessage,
-        nextStatus,
-        donationId
-      );
-
-      if (existing.status === 'completed' && nextStatus === 'cancelled') {
-        db.prepare('UPDATE campaigns SET raised_amount = MAX(0, raised_amount - ?) WHERE id = ?').run(
-          existing.amount,
-          existing.campaign_id
-        );
-      } else if (existing.status !== 'completed' && nextStatus === 'completed') {
-        db.prepare('UPDATE campaigns SET raised_amount = raised_amount + ? WHERE id = ?').run(
-          existing.amount,
-          existing.campaign_id
-        );
-      }
-      db.exec('COMMIT');
-    } catch (txErr) {
-      db.exec('ROLLBACK');
-      throw txErr;
+    if (prevStatus === 'completed' && existing.status === 'cancelled') {
+      await Campaign.findByIdAndUpdate(existing.campaign, { $inc: { raisedAmount: -existing.amount } });
+    } else if (prevStatus !== 'completed' && existing.status === 'completed') {
+      await Campaign.findByIdAndUpdate(existing.campaign, { $inc: { raisedAmount: existing.amount } });
     }
 
-    const updated = db.prepare('SELECT * FROM donations WHERE id = ?').get(donationId);
-    return sendSuccess(res, 200, 'Donation updated successfully', updated);
+    return sendSuccess(res, 200, 'Donation updated successfully', existing);
   } catch (err) {
     return next(err);
   }
 }
 
-function deleteDonation(req, res, next) {
+async function deleteDonation(req, res, next) {
   try {
-    const db = getDb();
-    const donationId = Number(req.params.id);
-    const existing = db.prepare('SELECT * FROM donations WHERE id = ?').get(donationId);
-
+    const existing = await Donation.findById(req.params.id);
     if (!existing) {
       return next(new AppError(404, 'Donation not found'));
     }
 
-    db.exec('BEGIN');
-    try {
-      if (existing.status === 'completed') {
-        db.prepare('UPDATE campaigns SET raised_amount = MAX(0, raised_amount - ?) WHERE id = ?').run(
-          existing.amount,
-          existing.campaign_id
-        );
-      }
-      db.prepare('DELETE FROM donations WHERE id = ?').run(donationId);
-      db.exec('COMMIT');
-    } catch (txErr) {
-      db.exec('ROLLBACK');
-      throw txErr;
+    if (existing.status === 'completed') {
+      await Campaign.findByIdAndUpdate(existing.campaign, { $inc: { raisedAmount: -existing.amount } });
     }
 
+    await existing.deleteOne();
     return sendSuccess(res, 204, 'Donation deleted');
   } catch (err) {
     return next(err);
@@ -303,40 +203,42 @@ function deleteDonation(req, res, next) {
 
 async function exportCampaignDonationsCsv(req, res, next) {
   try {
-    const db = getDb();
-    const campaignId = Number(req.params.id);
-
-    const campaign = db
-      .prepare(
-        `SELECT c.id, c.title, n.coordinator_id
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(campaignId);
-
+    const campaign = await Campaign.findById(req.params.id).populate('ngo');
     if (!campaign) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    if (req.user.role === 'ngo_coordinator' && campaign.coordinator_id !== req.user.id) {
+    if (req.user.role === 'ngo_coordinator' && campaign.ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only export donations for your own NGO campaigns'));
     }
 
-    const batchStmt = db.prepare(
-      `SELECT d.id, d.campaign_id, u.name AS donor_name, d.donor_email, d.amount, d.payment_method, d.status, d.donated_at
-       FROM donations d
-       LEFT JOIN users u ON d.donor_id = u.id
-       WHERE d.campaign_id = ?
-       ORDER BY d.id ASC
-       LIMIT ? OFFSET ?`
-    );
+    const fetchBatch = async (limit, offset) => {
+      const docs = await Donation.find({ campaign: campaign._id })
+        .populate('donor', 'name email')
+        .sort({ _id: 1 })
+        .skip(offset)
+        .limit(limit)
+        .lean();
 
-    const fetchBatch = async (limit, offset) => batchStmt.all(campaignId, limit, offset);
-    const badRowsPath = path.join(env.exportsDir, `campaign_${campaignId}_bad_rows.json`);
+      return docs.map((doc) => ({
+        id: doc._id.toString(),
+        campaign_id: doc.campaign.toString(),
+        donor_name: doc.donor ? doc.donor.name : 'Donor',
+        donor_email: doc.donor ? doc.donor.email : '',
+        amount: doc.amount,
+        payment_method: doc.paymentMethod,
+        status: doc.status,
+        donated_at: doc.donatedAt ? new Date(doc.donatedAt).toISOString() : '',
+      }));
+    };
+
+    const badRowsPath = path.join(env.exportsDir, `campaign_${campaign._id}_bad_rows.json`);
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="campaign_${campaignId}_donations_masked.csv"`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="campaign_${campaign._id}_donations_masked.csv"`
+    );
 
     await streamDonationsToWritable(fetchBatch, res, badRowsPath);
     return undefined;
@@ -347,37 +249,26 @@ async function exportCampaignDonationsCsv(req, res, next) {
 
 async function maskDonationsCsvFile(req, res, next) {
   try {
-    const db = getDb();
-    const campaignId = Number(req.params.id);
-
-    const campaign = db
-      .prepare(
-        `SELECT c.id, n.coordinator_id
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(campaignId);
-
+    const campaign = await Campaign.findById(req.params.id).populate('ngo');
     if (!campaign) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    if (req.user.role === 'ngo_coordinator' && campaign.coordinator_id !== req.user.id) {
+    if (req.user.role === 'ngo_coordinator' && campaign.ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only process CSV exports for your own NGO campaigns'));
     }
 
     const dataDir = path.resolve(process.cwd(), 'data');
     const relativeInput = (req.body && req.body.inputFile) || 'sample_donations.csv';
     const inputPath = path.resolve(dataDir, path.basename(relativeInput));
-    const outputFileName = `campaign_${campaignId}_masked_${path.basename(relativeInput)}`;
+    const outputFileName = `campaign_${campaign._id}_masked_${path.basename(relativeInput)}`;
     const outputPath = path.join(env.exportsDir, outputFileName);
-    const badRowsPath = path.join(env.exportsDir, `campaign_${campaignId}_bad_rows.json`);
+    const badRowsPath = path.join(env.exportsDir, `campaign_${campaign._id}_bad_rows.json`);
 
     const summary = await streamMaskCsvFile(inputPath, outputPath, badRowsPath);
 
     return sendSuccess(res, 200, 'CSV streamed and donor emails masked successfully', {
-      campaignId,
+      campaignId: campaign._id,
       inputFile: path.relative(process.cwd(), inputPath).replace(/\\/g, '/'),
       outputFile: path.relative(process.cwd(), outputPath).replace(/\\/g, '/'),
       badRowsFile: path.relative(process.cwd(), badRowsPath).replace(/\\/g, '/'),

@@ -1,126 +1,94 @@
 const crypto = require('node:crypto');
-const { getDb } = require('../config/db');
+const Donation = require('../models/donation.model');
+const Campaign = require('../models/campaign.model');
+const Ngo = require('../models/ngo.model');
+const Receipt = require('../models/receipt.model');
 const AppError = require('../utils/AppError');
 const { sendSuccess } = require('../utils/response');
 const { generateReceiptFile, readReceiptFile, deleteReceiptFile } = require('../utils/receiptFile');
 
 async function createReceipt(req, res, next) {
   try {
-    const db = getDb();
     const { donationId, notes = '' } = req.body;
 
-    const donation = db
-      .prepare(
-        `SELECT d.*, u.name AS donor_name, c.title AS campaign_title,
-                n.name AS ngo_name, n.registration_number AS ngo_registration_number, n.coordinator_id
-         FROM donations d
-         INNER JOIN users u ON d.donor_id = u.id
-         INNER JOIN campaigns c ON d.campaign_id = c.id
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE d.id = ?`
-      )
-      .get(Number(donationId));
+    const donation = await Donation.findById(donationId)
+      .populate('donor', 'name email')
+      .populate({
+        path: 'campaign',
+        select: 'title ngo',
+        populate: { path: 'ngo', select: 'name registrationNumber coordinator' },
+      });
 
     if (!donation) {
       return next(new AppError(404, 'Donation not found'));
     }
 
-    if (req.user.role === 'donor' && donation.donor_id !== req.user.id) {
+    if (req.user.role === 'donor' && donation.donor._id.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only generate receipts for your own donations'));
     }
-    if (req.user.role === 'ngo_coordinator' && donation.coordinator_id !== req.user.id) {
+    if (
+      req.user.role === 'ngo_coordinator' &&
+      donation.campaign.ngo.coordinator.toString() !== req.user.id
+    ) {
       return next(new AppError(403, 'You can only generate receipts for your own NGO campaigns'));
     }
 
-    const existingReceipt = db
-      .prepare('SELECT id FROM receipts WHERE donation_id = ?')
-      .get(Number(donationId));
+    const existingReceipt = await Receipt.findOne({ donation: donation._id });
     if (existingReceipt) {
       return next(new AppError(409, 'A receipt already exists for this donation'));
     }
 
     const receiptNumber = `RCPT-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-    const issuedAt = new Date().toISOString();
+    const issuedAt = new Date();
 
     const { filePath } = await generateReceiptFile({
       receiptNumber,
-      issuedAt,
-      donorName: donation.donor_name,
-      donorEmail: donation.donor_email,
-      ngoName: donation.ngo_name,
-      ngoRegistrationNumber: donation.ngo_registration_number,
-      campaignTitle: donation.campaign_title,
+      issuedAt: issuedAt.toISOString(),
+      donorName: donation.donor.name,
+      donorEmail: donation.donor.email,
+      ngoName: donation.campaign.ngo.name,
+      ngoRegistrationNumber: donation.campaign.ngo.registrationNumber,
+      campaignTitle: donation.campaign.title,
       amount: donation.amount,
-      paymentMethod: donation.payment_method,
-      donationId: donation.id,
+      paymentMethod: donation.paymentMethod,
+      donationId: donation._id.toString(),
       notes: notes.trim(),
     });
 
-    const result = db
-      .prepare(
-        `INSERT INTO receipts (donation_id, donor_id, campaign_id, receipt_number, file_path, issued_by, notes, issued_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        donation.id,
-        donation.donor_id,
-        donation.campaign_id,
-        receiptNumber,
-        filePath,
-        req.user.id,
-        notes.trim(),
-        issuedAt
-      );
+    const receipt = await Receipt.create({
+      donation: donation._id,
+      donor: donation.donor._id,
+      campaign: donation.campaign._id,
+      receiptNumber,
+      filePath,
+      issuedBy: req.user.id,
+      notes: notes.trim(),
+      issuedAt,
+    });
 
-    const receipt = db.prepare('SELECT * FROM receipts WHERE id = ?').get(Number(result.lastInsertRowid));
     return sendSuccess(res, 201, 'Receipt generated and text file written', receipt);
   } catch (err) {
     return next(err);
   }
 }
 
-function getAllReceipts(req, res, next) {
+async function getAllReceipts(req, res, next) {
   try {
-    const db = getDb();
-    let receipts;
+    let filter = {};
 
-    if (req.user.role === 'admin') {
-      receipts = db
-        .prepare(
-          `SELECT r.*, d.amount, d.payment_method, c.title AS campaign_title, u.name AS donor_name
-           FROM receipts r
-           INNER JOIN donations d ON r.donation_id = d.id
-           INNER JOIN campaigns c ON r.campaign_id = c.id
-           INNER JOIN users u ON r.donor_id = u.id
-           ORDER BY r.issued_at DESC, r.id DESC`
-        )
-        .all();
+    if (req.user.role === 'donor') {
+      filter = { donor: req.user.id };
     } else if (req.user.role === 'ngo_coordinator') {
-      receipts = db
-        .prepare(
-          `SELECT r.*, d.amount, d.payment_method, c.title AS campaign_title, u.name AS donor_name
-           FROM receipts r
-           INNER JOIN donations d ON r.donation_id = d.id
-           INNER JOIN campaigns c ON r.campaign_id = c.id
-           INNER JOIN ngos n ON c.ngo_id = n.id
-           INNER JOIN users u ON r.donor_id = u.id
-           WHERE n.coordinator_id = ?
-           ORDER BY r.issued_at DESC, r.id DESC`
-        )
-        .all(req.user.id);
-    } else {
-      receipts = db
-        .prepare(
-          `SELECT r.*, d.amount, d.payment_method, c.title AS campaign_title, u.name AS donor_name
-           FROM receipts r
-           INNER JOIN donations d ON r.donation_id = d.id
-           INNER JOIN campaigns c ON r.campaign_id = c.id
-           INNER JOIN users u ON r.donor_id = u.id
-           WHERE r.donor_id = ?
-           ORDER BY r.issued_at DESC, r.id DESC`
-        )
-        .all(req.user.id);
+      const myNgos = await Ngo.find({ coordinator: req.user.id }).select('_id');
+      const myCampaigns = await Campaign.find({ ngo: { $in: myNgos.map((n) => n._id) } }).select('_id');
+      filter = { campaign: { $in: myCampaigns.map((c) => c._id) } };
     }
+
+    const receipts = await Receipt.find(filter)
+      .populate('donation', 'amount paymentMethod status')
+      .populate('campaign', 'title')
+      .populate('donor', 'name email')
+      .sort({ issuedAt: -1 });
 
     return sendSuccess(res, 200, 'Receipts retrieved successfully', receipts);
   } catch (err) {
@@ -128,31 +96,28 @@ function getAllReceipts(req, res, next) {
   }
 }
 
-function getReceiptById(req, res, next) {
+async function getReceiptById(req, res, next) {
   try {
-    const db = getDb();
-    const receipt = db
-      .prepare(
-        `SELECT r.*, d.amount, d.payment_method, d.donor_email,
-                c.title AS campaign_title, n.name AS ngo_name, n.registration_number AS ngo_registration_number,
-                n.coordinator_id, u.name AS donor_name
-         FROM receipts r
-         INNER JOIN donations d ON r.donation_id = d.id
-         INNER JOIN campaigns c ON r.campaign_id = c.id
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         INNER JOIN users u ON r.donor_id = u.id
-         WHERE r.id = ?`
-      )
-      .get(Number(req.params.id));
+    const receipt = await Receipt.findById(req.params.id)
+      .populate('donation', 'amount paymentMethod status')
+      .populate('donor', 'name email')
+      .populate({
+        path: 'campaign',
+        select: 'title ngo',
+        populate: { path: 'ngo', select: 'name registrationNumber coordinator' },
+      });
 
     if (!receipt) {
       return next(new AppError(404, 'Receipt not found'));
     }
 
-    if (req.user.role === 'donor' && receipt.donor_id !== req.user.id) {
+    if (req.user.role === 'donor' && receipt.donor._id.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only view your own receipts'));
     }
-    if (req.user.role === 'ngo_coordinator' && receipt.coordinator_id !== req.user.id) {
+    if (
+      req.user.role === 'ngo_coordinator' &&
+      receipt.campaign.ngo.coordinator.toString() !== req.user.id
+    ) {
       return next(new AppError(403, 'You can only view receipts for your own NGO campaigns'));
     }
 
@@ -164,39 +129,37 @@ function getReceiptById(req, res, next) {
 
 async function getReceiptFile(req, res, next) {
   try {
-    const db = getDb();
-    const receipt = db
-      .prepare(
-        `SELECT r.*, n.coordinator_id
-         FROM receipts r
-         INNER JOIN campaigns c ON r.campaign_id = c.id
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE r.id = ?`
-      )
-      .get(Number(req.params.id));
+    const receipt = await Receipt.findById(req.params.id).populate({
+      path: 'campaign',
+      select: 'ngo',
+      populate: { path: 'ngo', select: 'coordinator' },
+    });
 
     if (!receipt) {
       return next(new AppError(404, 'Receipt not found'));
     }
 
-    if (req.user.role === 'donor' && receipt.donor_id !== req.user.id) {
+    if (req.user.role === 'donor' && receipt.donor.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only access your own receipt files'));
     }
-    if (req.user.role === 'ngo_coordinator' && receipt.coordinator_id !== req.user.id) {
+    if (
+      req.user.role === 'ngo_coordinator' &&
+      receipt.campaign.ngo.coordinator.toString() !== req.user.id
+    ) {
       return next(new AppError(403, 'You can only access receipt files for your own NGO campaigns'));
     }
 
-    const content = await readReceiptFile(receipt.file_path);
+    const content = await readReceiptFile(receipt.filePath);
 
     if (req.query.download === 'true') {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${receipt.receipt_number}.txt"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${receipt.receiptNumber}.txt"`);
       return res.status(200).send(content);
     }
 
     return sendSuccess(res, 200, 'Receipt text file read successfully', {
-      receiptNumber: receipt.receipt_number,
-      filePath: receipt.file_path,
+      receiptNumber: receipt.receiptNumber,
+      filePath: receipt.filePath,
       content,
     });
   } catch (err) {
@@ -206,54 +169,46 @@ async function getReceiptFile(req, res, next) {
 
 async function updateReceipt(req, res, next) {
   try {
-    const db = getDb();
-    const receiptId = Number(req.params.id);
-
-    const receipt = db
-      .prepare(
-        `SELECT r.*, d.amount, d.payment_method, d.donor_email,
-                c.title AS campaign_title, n.name AS ngo_name, n.registration_number AS ngo_registration_number,
-                n.coordinator_id, u.name AS donor_name
-         FROM receipts r
-         INNER JOIN donations d ON r.donation_id = d.id
-         INNER JOIN campaigns c ON r.campaign_id = c.id
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         INNER JOIN users u ON r.donor_id = u.id
-         WHERE r.id = ?`
-      )
-      .get(receiptId);
+    const receipt = await Receipt.findById(req.params.id)
+      .populate('donation', 'amount paymentMethod')
+      .populate('donor', 'name email')
+      .populate({
+        path: 'campaign',
+        select: 'title ngo',
+        populate: { path: 'ngo', select: 'name registrationNumber coordinator' },
+      });
 
     if (!receipt) {
       return next(new AppError(404, 'Receipt not found'));
     }
 
-    if (req.user.role === 'ngo_coordinator' && receipt.coordinator_id !== req.user.id) {
+    if (
+      req.user.role === 'ngo_coordinator' &&
+      receipt.campaign.ngo.coordinator.toString() !== req.user.id
+    ) {
       return next(new AppError(403, 'You can only update receipts for your own NGO campaigns'));
     }
 
     const nextNotes = req.body.notes.trim();
     const { filePath } = await generateReceiptFile({
-      receiptNumber: receipt.receipt_number,
-      issuedAt: receipt.issued_at,
-      donorName: receipt.donor_name,
-      donorEmail: receipt.donor_email,
-      ngoName: receipt.ngo_name,
-      ngoRegistrationNumber: receipt.ngo_registration_number,
-      campaignTitle: receipt.campaign_title,
-      amount: receipt.amount,
-      paymentMethod: receipt.payment_method,
-      donationId: receipt.donation_id,
+      receiptNumber: receipt.receiptNumber,
+      issuedAt: receipt.issuedAt.toISOString(),
+      donorName: receipt.donor.name,
+      donorEmail: receipt.donor.email,
+      ngoName: receipt.campaign.ngo.name,
+      ngoRegistrationNumber: receipt.campaign.ngo.registrationNumber,
+      campaignTitle: receipt.campaign.title,
+      amount: receipt.donation.amount,
+      paymentMethod: receipt.donation.paymentMethod,
+      donationId: receipt.donation._id.toString(),
       notes: nextNotes,
     });
 
-    db.prepare('UPDATE receipts SET notes = ?, file_path = ? WHERE id = ?').run(
-      nextNotes,
-      filePath,
-      receiptId
-    );
+    receipt.notes = nextNotes;
+    receipt.filePath = filePath;
+    await receipt.save();
 
-    const updated = db.prepare('SELECT * FROM receipts WHERE id = ?').get(receiptId);
-    return sendSuccess(res, 200, 'Receipt and text file updated successfully', updated);
+    return sendSuccess(res, 200, 'Receipt and text file updated successfully', receipt);
   } catch (err) {
     return next(err);
   }
@@ -261,16 +216,13 @@ async function updateReceipt(req, res, next) {
 
 async function deleteReceipt(req, res, next) {
   try {
-    const db = getDb();
-    const receiptId = Number(req.params.id);
-    const existing = db.prepare('SELECT * FROM receipts WHERE id = ?').get(receiptId);
-
+    const existing = await Receipt.findById(req.params.id);
     if (!existing) {
       return next(new AppError(404, 'Receipt not found'));
     }
 
-    db.prepare('DELETE FROM receipts WHERE id = ?').run(receiptId);
-    await deleteReceiptFile(existing.file_path);
+    await existing.deleteOne();
+    await deleteReceiptFile(existing.filePath);
 
     return sendSuccess(res, 204, 'Receipt deleted');
   } catch (err) {

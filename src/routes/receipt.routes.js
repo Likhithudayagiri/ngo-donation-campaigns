@@ -3,7 +3,7 @@ const receiptController = require('../controllers/receipt.controller');
 const authenticate = require('../middleware/auth.middleware');
 const authorize = require('../middleware/role.middleware');
 const {
-  validatePositiveIntParam,
+  validateObjectIdParam,
   validateCreateReceipt,
   validateUpdateReceipt,
 } = require('../middleware/validate.middleware');
@@ -17,22 +17,22 @@ router.get('/', authorize('admin', 'ngo_coordinator', 'donor'), receiptControlle
 router.get(
   '/:id/file',
   authorize('admin', 'ngo_coordinator', 'donor'),
-  validatePositiveIntParam('id'),
+  validateObjectIdParam('id'),
   receiptController.getReceiptFile
 );
 router.get(
   '/:id',
   authorize('admin', 'ngo_coordinator', 'donor'),
-  validatePositiveIntParam('id'),
+  validateObjectIdParam('id'),
   receiptController.getReceiptById
 );
 router.put(
   '/:id',
   authorize('admin', 'ngo_coordinator'),
-  validatePositiveIntParam('id'),
+  validateObjectIdParam('id'),
   validateUpdateReceipt,
   receiptController.updateReceipt
 );
-router.delete('/:id', authorize('admin'), validatePositiveIntParam('id'), receiptController.deleteReceipt);
+router.delete('/:id', authorize('admin'), validateObjectIdParam('id'), receiptController.deleteReceipt);
 
 module.exports = router;

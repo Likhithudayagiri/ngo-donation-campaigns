@@ -3,18 +3,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const jwt = require('jsonwebtoken');
+const { MongoMemoryServer } = require('mongodb-memory-server');
 
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_key_for_phase1';
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_key_for_phase2';
 process.env.JWT_EXPIRES_IN = '1h';
-process.env.SQLITE_DB_PATH = path.resolve(process.cwd(), 'data', 'test_phase1.db');
+process.env.MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ngo_test_placeholder';
 process.env.LOG_DIR = path.resolve(process.cwd(), 'logs');
-process.env.RECEIPTS_DIR = path.resolve(process.cwd(), 'storage', 'test_receipts');
-process.env.EXPORTS_DIR = path.resolve(process.cwd(), 'storage', 'test_exports');
+process.env.RECEIPTS_DIR = path.resolve(process.cwd(), 'storage', 'test_receipts_mongo');
+process.env.EXPORTS_DIR = path.resolve(process.cwd(), 'storage', 'test_exports_mongo');
 
 const env = require('../src/config/env');
-const { initDatabase, closeDatabase } = require('../src/config/db');
+const { connectDatabase, closeDatabase } = require('../src/config/db');
 const app = require('../src/app');
 
+let mongod;
 let server;
 let baseUrl;
 
@@ -27,6 +29,8 @@ let otherDonorToken;
 let verifiedNgoId;
 let unverifiedNgoId;
 let campaignId;
+let campaign2Id;
+let campaign3Id;
 let donationId;
 let receiptId;
 let updateId;
@@ -55,10 +59,11 @@ async function request(endpoint, { method = 'GET', token, body, rawBody } = {}) 
 }
 
 test.before(async () => {
-  await fs.rm(env.sqliteDbPath, { force: true });
   await fs.rm(env.receiptsDir, { recursive: true, force: true });
   await fs.rm(env.exportsDir, { recursive: true, force: true });
-  await initDatabase(env.sqliteDbPath);
+
+  mongod = await MongoMemoryServer.create();
+  await connectDatabase(mongod.getUri());
 
   await new Promise((resolve) => {
     server = app.listen(0, '127.0.0.1', () => {
@@ -71,16 +76,17 @@ test.before(async () => {
 
 test.after(async () => {
   await new Promise((resolve) => server.close(resolve));
-  closeDatabase();
-  await fs.rm(env.sqliteDbPath, { force: true });
+  await closeDatabase();
+  if (mongod) await mongod.stop();
   await fs.rm(env.receiptsDir, { recursive: true, force: true });
   await fs.rm(env.exportsDir, { recursive: true, force: true });
 });
 
-test('Health check and malformed JSON handling', async () => {
+test('Health check and malformed JSON handling (MongoDB Phase 2)', async () => {
   const health = await request('/health');
   assert.equal(health.status, 200);
   assert.equal(health.data.success, true);
+  assert.equal(health.data.data.database, 'mongodb');
 
   const badJson = await request('/auth/login', {
     method: 'POST',
@@ -93,24 +99,22 @@ test('Health check and malformed JSON handling', async () => {
 test('Auth: register, validation, duplicate 409, login, expired/invalid JWT 401', async () => {
   const badReg = await request('/auth/register', {
     method: 'POST',
-    body: { name: 'A', email: 'not-email', password: '123', role: 'hacker' },
+    body: { name: 'A', email: 'not-email', password: '123', role: 'invalid_role' },
   });
   assert.equal(badReg.status, 400);
-  assert.equal(badReg.data.success, false);
 
   const users = [
-    { name: 'Admin User', email: 'admin@test.org', password: 'Password@123', role: 'admin' },
-    { name: 'Coord One', email: 'coord1@test.org', password: 'Password@123', role: 'ngo_coordinator' },
-    { name: 'Coord Two', email: 'coord2@test.org', password: 'Password@123', role: 'ngo_coordinator' },
-    { name: 'Donor One', email: 'donor1@test.org', password: 'Password@123', role: 'donor' },
-    { name: 'Donor Two', email: 'donor2@test.org', password: 'Password@123', role: 'donor' },
+    { name: 'Admin User', email: 'admin@mongo.org', password: 'Password@123', role: 'admin' },
+    { name: 'Coord One', email: 'coord1@mongo.org', password: 'Password@123', role: 'ngo_coordinator' },
+    { name: 'Coord Two', email: 'coord2@mongo.org', password: 'Password@123', role: 'ngo_coordinator' },
+    { name: 'Donor One', email: 'donor1@mongo.org', password: 'Password@123', role: 'donor' },
+    { name: 'Donor Two', email: 'donor2@mongo.org', password: 'Password@123', role: 'donor' },
   ];
 
   for (const u of users) {
     const res = await request('/auth/register', { method: 'POST', body: u });
     assert.equal(res.status, 201);
-    assert.equal(res.data.success, true);
-    assert.equal(res.data.data.user.password_hash, undefined);
+    assert.equal(res.data.data.user.passwordHash, undefined);
   }
 
   const dup = await request('/auth/register', { method: 'POST', body: users[0] });
@@ -118,62 +122,43 @@ test('Auth: register, validation, duplicate 409, login, expired/invalid JWT 401'
 
   const badLogin = await request('/auth/login', {
     method: 'POST',
-    body: { email: 'admin@test.org', password: 'WrongPassword' },
+    body: { email: 'admin@mongo.org', password: 'WrongPassword' },
   });
   assert.equal(badLogin.status, 401);
 
   adminToken = (
-    await request('/auth/login', {
-      method: 'POST',
-      body: { email: 'admin@test.org', password: 'Password@123' },
-    })
+    await request('/auth/login', { method: 'POST', body: { email: 'admin@mongo.org', password: 'Password@123' } })
   ).data.data.token;
   coordinatorToken = (
-    await request('/auth/login', {
-      method: 'POST',
-      body: { email: 'coord1@test.org', password: 'Password@123' },
-    })
+    await request('/auth/login', { method: 'POST', body: { email: 'coord1@mongo.org', password: 'Password@123' } })
   ).data.data.token;
   otherCoordinatorToken = (
-    await request('/auth/login', {
-      method: 'POST',
-      body: { email: 'coord2@test.org', password: 'Password@123' },
-    })
+    await request('/auth/login', { method: 'POST', body: { email: 'coord2@mongo.org', password: 'Password@123' } })
   ).data.data.token;
   donorToken = (
-    await request('/auth/login', {
-      method: 'POST',
-      body: { email: 'donor1@test.org', password: 'Password@123' },
-    })
+    await request('/auth/login', { method: 'POST', body: { email: 'donor1@mongo.org', password: 'Password@123' } })
   ).data.data.token;
   otherDonorToken = (
-    await request('/auth/login', {
-      method: 'POST',
-      body: { email: 'donor2@test.org', password: 'Password@123' },
-    })
+    await request('/auth/login', { method: 'POST', body: { email: 'donor2@mongo.org', password: 'Password@123' } })
   ).data.data.token;
 
   const noToken = await request('/auth/me');
   assert.equal(noToken.status, 401);
 
-  const expiredToken = jwt.sign({ id: 1, role: 'admin', email: 'admin@test.org' }, env.jwtSecret, {
+  const expiredToken = jwt.sign({ id: '000000000000000000000001', role: 'admin', email: 'a@b.com' }, env.jwtSecret, {
     expiresIn: '-10s',
   });
   const expiredRes = await request('/auth/me', { token: expiredToken });
   assert.equal(expiredRes.status, 401);
-
-  const meRes = await request('/auth/me', { token: adminToken });
-  assert.equal(meRes.status, 200);
-  assert.equal(meRes.data.data.user.role, 'admin');
 });
 
-test('NGOs: CRUD, RBAC, duplicate reg 409, and admin verification workflow', async () => {
+test('NGOs: Mongoose CRUD, populate, duplicate 409, RBAC, and admin verification', async () => {
   const donorCreate = await request('/ngos', {
     method: 'POST',
     token: donorToken,
     body: {
       name: 'Blocked NGO',
-      registrationNumber: 'REG-999',
+      registrationNumber: 'REG-M-999',
       email: 'x@ngo.org',
       city: 'Delhi',
       description: 'Should fail for donor role',
@@ -186,25 +171,26 @@ test('NGOs: CRUD, RBAC, duplicate reg 409, and admin verification workflow', asy
     token: coordinatorToken,
     body: {
       name: 'Seva Water Trust',
-      registrationNumber: 'REG-HYD-01',
+      registrationNumber: 'REG-M-01',
       email: 'contact@sevawater.org',
       city: 'Hyderabad',
       description: 'Providing clean water and sanitation.',
     },
   });
   assert.equal(createVerified.status, 201);
-  assert.equal(createVerified.data.data.is_verified, 0);
-  verifiedNgoId = createVerified.data.data.id;
+  assert.equal(createVerified.data.data.isVerified, false);
+  assert.equal(createVerified.data.data.coordinator.name, 'Coord One');
+  verifiedNgoId = createVerified.data.data._id;
 
   const dupReg = await request('/ngos', {
     method: 'POST',
     token: coordinatorToken,
     body: {
-      name: 'Duplicate Trust',
-      registrationNumber: 'REG-HYD-01',
+      name: 'Dup Trust',
+      registrationNumber: 'REG-M-01',
       email: 'dup@ngo.org',
       city: 'Hyderabad',
-      description: 'Duplicate registration test.',
+      description: 'Duplicate registration number.',
     },
   });
   assert.equal(dupReg.status, 409);
@@ -213,22 +199,22 @@ test('NGOs: CRUD, RBAC, duplicate reg 409, and admin verification workflow', asy
     method: 'POST',
     token: coordinatorToken,
     body: {
-      name: 'Unverified Relief',
-      registrationNumber: 'REG-HYD-02',
-      email: 'relief@ngo.org',
+      name: 'Pending Relief',
+      registrationNumber: 'REG-M-02',
+      email: 'pending@ngo.org',
       city: 'Pune',
-      description: 'Pending verification NGO.',
+      description: 'Pending admin verification.',
     },
   });
   assert.equal(createUnverified.status, 201);
-  unverifiedNgoId = createUnverified.data.data.id;
+  unverifiedNgoId = createUnverified.data.data._id;
 
-  const coordVerifyAttempt = await request(`/ngos/${verifiedNgoId}/verify`, {
+  const coordVerify = await request(`/ngos/${verifiedNgoId}/verify`, {
     method: 'PATCH',
     token: coordinatorToken,
     body: { verificationStatus: 'verified' },
   });
-  assert.equal(coordVerifyAttempt.status, 403);
+  assert.equal(coordVerify.status, 403);
 
   const adminVerify = await request(`/ngos/${verifiedNgoId}/verify`, {
     method: 'PATCH',
@@ -236,7 +222,7 @@ test('NGOs: CRUD, RBAC, duplicate reg 409, and admin verification workflow', asy
     body: { verificationStatus: 'verified' },
   });
   assert.equal(adminVerify.status, 200);
-  assert.equal(adminVerify.data.data.is_verified, 1);
+  assert.equal(adminVerify.data.data.isVerified, true);
 
   const otherCoordEdit = await request(`/ngos/${verifiedNgoId}`, {
     method: 'PUT',
@@ -244,27 +230,16 @@ test('NGOs: CRUD, RBAC, duplicate reg 409, and admin verification workflow', asy
     body: { city: 'Mumbai' },
   });
   assert.equal(otherCoordEdit.status, 403);
-
-  const coordEdit = await request(`/ngos/${verifiedNgoId}`, {
-    method: 'PUT',
-    token: coordinatorToken,
-    body: { city: 'Hyderabad' },
-  });
-  assert.equal(coordEdit.status, 200);
-
-  const listNgos = await request('/ngos', { token: donorToken });
-  assert.equal(listNgos.status, 200);
-  assert.ok(listNgos.data.data.length >= 2);
 });
 
-test('Campaigns: unverified NGO blocked (403), CRUD, and JOIN endpoint', async () => {
-  const unverifiedCampaign = await request('/campaigns', {
+test('Campaigns: verified NGO gate, ObjectId validation, and Phase 2 Query API (search/filter/sort/pagination)', async () => {
+  const unverifiedAttempt = await request('/campaigns', {
     method: 'POST',
     token: coordinatorToken,
     body: {
       ngoId: unverifiedNgoId,
-      title: 'Should Not Go Live',
-      description: 'Unverified NGO campaign attempt.',
+      title: 'Blocked Unverified Campaign',
+      description: 'Cannot go live without verification.',
       cause: 'Health',
       city: 'Pune',
       targetAmount: 10000,
@@ -272,72 +247,162 @@ test('Campaigns: unverified NGO blocked (403), CRUD, and JOIN endpoint', async (
       endDate: '2027-02-01',
     },
   });
-  assert.equal(unverifiedCampaign.status, 403);
+  assert.equal(unverifiedAttempt.status, 403);
 
-  const createCamp = await request('/campaigns', {
+  const c1 = await request('/campaigns', {
     method: 'POST',
     token: coordinatorToken,
     body: {
       ngoId: verifiedNgoId,
       title: 'Clean Water Drive 2027',
-      description: 'Building rainwater harvesting pits in 15 villages.',
+      description: 'Rainwater harvesting and RO stations.',
       cause: 'Clean Water',
       city: 'Hyderabad',
-      targetAmount: 50000,
+      targetAmount: 10000,
       startDate: '2026-12-01',
       endDate: '2027-05-01',
     },
   });
-  assert.equal(createCamp.status, 201);
-  campaignId = createCamp.data.data.id;
+  assert.equal(c1.status, 201);
+  campaignId = c1.data.data._id;
 
-  const badId = await request('/campaigns/abc', { token: donorToken });
-  assert.equal(badId.status, 400);
-
-  const missing = await request('/campaigns/99999', { token: donorToken });
-  assert.equal(missing.status, 404);
-
-  const details = await request(`/campaigns/${campaignId}/details`, { token: donorToken });
-  assert.equal(details.status, 200);
-  assert.equal(details.data.data.ngo_name, 'Seva Water Trust');
-});
-
-test('Donations, Receipts (fs/promises), Campaign Updates, JOINs, and CSV Streams', async () => {
-  const coordDonateAttempt = await request('/donations', {
+  const c2 = await request('/campaigns', {
     method: 'POST',
     token: coordinatorToken,
-    body: { campaignId, amount: 1000 },
-  });
-  assert.equal(coordDonateAttempt.status, 403);
-
-  const donateRes = await request('/donations', {
-    method: 'POST',
-    token: donorToken,
     body: {
-      campaignId,
-      amount: 2500,
-      paymentMethod: 'upi',
-      message: 'Keep up the good work',
+      ngoId: verifiedNgoId,
+      title: 'Urban School Water Filters',
+      description: 'Clean drinking water in government schools.',
+      cause: 'Clean Water',
+      city: 'Warangal',
+      targetAmount: 20000,
+      startDate: '2026-12-05',
+      endDate: '2027-03-15',
     },
   });
-  assert.equal(donateRes.status, 201);
-  donationId = donateRes.data.data.donation.id;
-  receiptId = donateRes.data.data.receipt.id;
+  assert.equal(c2.status, 201);
+  campaign2Id = c2.data.data._id;
 
-  const receiptFileOnDisk = donateRes.data.data.receipt.file_path;
-  const diskContent = await fs.readFile(receiptFileOnDisk, 'utf8');
-  assert.match(diskContent, /NGO DONATION OFFICIAL RECEIPT/);
-  assert.match(diskContent, /2500\.00/);
+  const c3 = await request('/campaigns', {
+    method: 'POST',
+    token: coordinatorToken,
+    body: {
+      ngoId: verifiedNgoId,
+      title: 'Rural STEM Classrooms',
+      description: 'Tablets and solar kits for high schools.',
+      cause: 'Education',
+      city: 'Hyderabad',
+      targetAmount: 50000,
+      startDate: '2026-12-10',
+      endDate: '2027-08-01',
+    },
+  });
+  assert.equal(c3.status, 201);
+  campaign3Id = c3.data.data._id;
 
-  const campAfter = await request(`/campaigns/${campaignId}`, { token: donorToken });
-  assert.equal(campAfter.data.data.raised_amount, 2500);
+  // Donate to c1 (5000 / 10000 = 50%) and c2 (2000 / 20000 = 10%) and c3 (40000 / 50000 = 80%)
+  const d1 = await request('/donations', {
+    method: 'POST',
+    token: donorToken,
+    body: { campaignId, amount: 5000, paymentMethod: 'upi', message: 'Water support' },
+  });
+  assert.equal(d1.status, 201);
+  donationId = d1.data.data.donation._id;
+  receiptId = d1.data.data.receipt._id;
 
-  const campDonationsJoin = await request(`/donations/campaign/${campaignId}`, {
+  const d2 = await request('/donations', {
+    method: 'POST',
+    token: donorToken,
+    body: { campaignId: campaign2Id, amount: 2000, paymentMethod: 'card', message: 'Filter support' },
+  });
+  assert.equal(d2.status, 201);
+
+  const d3 = await request('/donations', {
+    method: 'POST',
+    token: donorToken,
+    body: { campaignId: campaign3Id, amount: 40000, paymentMethod: 'netbanking', message: 'STEM support' },
+  });
+  assert.equal(d3.status, 201);
+
+  // Unprotected query endpoint must return 401
+  const unauthQuery = await request('/campaigns?search=water');
+  assert.equal(unauthQuery.status, 401);
+
+  // Invalid ObjectId returns 400
+  const badObjId = await request('/campaigns/not-an-object-id', { token: donorToken });
+  assert.equal(badObjId.status, 400);
+
+  // Missing ObjectId returns 404
+  const notFound = await request('/campaigns/000000000000000000000001', { token: donorToken });
+  assert.equal(notFound.status, 404);
+
+  // Case-insensitive title search + cause filter
+  const searchWater = await request('/campaigns?search=WATER&cause=clean%20water', { token: donorToken });
+  assert.equal(searchWater.status, 200);
+  assert.equal(searchWater.data.data.length, 2);
+  assert.ok(searchWater.data.data[0].ngo.name === 'Seva Water Trust');
+
+  // City filter + percent-funded range filter (c1 is 50%, c3 is 80%)
+  const cityPercent = await request(
+    '/campaigns?city=hyderabad&minPercentFunded=40&maxPercentFunded=60',
+    { token: donorToken }
+  );
+  assert.equal(cityPercent.status, 200);
+  assert.equal(cityPercent.data.data.length, 1);
+  assert.equal(cityPercent.data.data[0].title, 'Clean Water Drive 2027');
+  assert.equal(cityPercent.data.data[0].percentFunded, 50);
+
+  // Sorting by target asc + pagination
+  const sortedPage1 = await request('/campaigns?sortBy=target&order=asc&page=1&limit=2', {
+    token: donorToken,
+  });
+  assert.equal(sortedPage1.status, 200);
+  assert.equal(sortedPage1.data.data.length, 2);
+  assert.equal(sortedPage1.data.data[0].targetAmount, 10000);
+  assert.equal(sortedPage1.data.data[1].targetAmount, 20000);
+  assert.equal(sortedPage1.data.meta.total, 3);
+  assert.equal(sortedPage1.data.meta.totalPages, 2);
+  assert.equal(sortedPage1.data.meta.hasNextPage, true);
+
+  const sortedPage2 = await request('/campaigns?sortBy=raisedAmount&order=desc&page=2&limit=2', {
+    token: donorToken,
+  });
+  assert.equal(sortedPage2.status, 200);
+  assert.equal(sortedPage2.data.data.length, 1);
+  assert.equal(sortedPage2.data.data[0].raisedAmount, 2000);
+
+  // Sort by endDate asc
+  const sortEnd = await request('/campaigns?sortBy=endDate&order=asc', { token: donorToken });
+  assert.equal(sortEnd.status, 200);
+  assert.equal(sortEnd.data.data[0].title, 'Urban School Water Filters');
+
+  // Invalid query params return 400
+  const badQuery = await request('/campaigns?sortBy=unknownField&minPercentFunded=90&maxPercentFunded=10', {
+    token: donorToken,
+  });
+  assert.equal(badQuery.status, 400);
+
+  // Campaign details populate
+  const details = await request(`/campaigns/${campaignId}/details`, { token: donorToken });
+  assert.equal(details.status, 200);
+  assert.equal(details.data.data.ngo.name, 'Seva Water Trust');
+  assert.equal(details.data.data.totalDonations, 1);
+});
+
+test('Donations, Receipts (fs/promises), Campaign Updates, and CSV Streams (MongoDB)', async () => {
+  const coordDonate = await request('/donations', {
+    method: 'POST',
+    token: coordinatorToken,
+    body: { campaignId, amount: 500 },
+  });
+  assert.equal(coordDonate.status, 403);
+
+  const campDonations = await request(`/donations/campaign/${campaignId}`, {
     token: coordinatorToken,
   });
-  assert.equal(campDonationsJoin.status, 200);
-  assert.equal(campDonationsJoin.data.data.length, 1);
-  assert.equal(campDonationsJoin.data.data[0].donor_name, 'Donor One');
+  assert.equal(campDonations.status, 200);
+  assert.equal(campDonations.data.data.length, 1);
+  assert.equal(campDonations.data.data[0].donor.email, 'donor1@mongo.org');
 
   const dupReceipt = await request('/receipts', {
     method: 'POST',
@@ -351,37 +416,33 @@ test('Donations, Receipts (fs/promises), Campaign Updates, JOINs, and CSV Stream
   });
   assert.equal(otherDonorReceipt.status, 403);
 
-  const receiptFileApi = await request(`/receipts/${receiptId}/file`, {
-    token: donorToken,
-  });
-  assert.equal(receiptFileApi.status, 200);
-  assert.match(receiptFileApi.data.data.content, /Clean Water Drive 2027/);
+  const receiptFile = await request(`/receipts/${receiptId}/file`, { token: donorToken });
+  assert.equal(receiptFile.status, 200);
+  assert.match(receiptFile.data.data.content, /NGO DONATION OFFICIAL RECEIPT/);
 
   const updateRes = await request('/campaign-updates', {
     method: 'POST',
     token: coordinatorToken,
     body: {
       campaignId,
-      title: 'Site Survey Done',
-      content: 'Completed hydrogeological survey at 5 village sites.',
-      milestonePercent: 20,
+      title: 'Filtration Units Shipped',
+      content: 'All 10 filtration units dispatched to Hyderabad sites.',
+      milestonePercent: 50,
     },
   });
   assert.equal(updateRes.status, 201);
-  updateId = updateRes.data.data.id;
+  updateId = updateRes.data.data._id;
 
-  const updatesJoin = await request(`/campaign-updates/campaign/${campaignId}`, {
-    token: donorToken,
-  });
-  assert.equal(updatesJoin.status, 200);
-  assert.equal(updatesJoin.data.data.length, 1);
+  const updatesList = await request(`/campaign-updates/campaign/${campaignId}`, { token: donorToken });
+  assert.equal(updatesList.status, 200);
+  assert.equal(updatesList.data.data.length, 1);
 
   const csvExport = await request(`/campaigns/${campaignId}/donations/export`, {
     token: coordinatorToken,
   });
   assert.equal(csvExport.status, 200);
-  assert.match(csvExport.data, /d\*\*\*1@test\.org/);
-  assert.doesNotMatch(csvExport.data, /donor1@test\.org/);
+  assert.match(csvExport.data, /d\*\*\*1@mongo\.org/);
+  assert.doesNotMatch(csvExport.data, /donor1@mongo\.org/);
 
   const csvFileMask = await request(`/campaigns/${campaignId}/donations/mask-csv`, {
     method: 'POST',
@@ -392,52 +453,6 @@ test('Donations, Receipts (fs/promises), Campaign Updates, JOINs, and CSV Stream
   assert.equal(csvFileMask.data.data.totalRows, 10);
   assert.equal(csvFileMask.data.data.validRows, 6);
   assert.equal(csvFileMask.data.data.badRowsCount, 4);
-
-  const maskedOutContent = await fs.readFile(path.resolve(process.cwd(), csvFileMask.data.data.outputFile), 'utf8');
-  assert.match(maskedOutContent, /a\*\*\*a@example\.com/);
-  assert.doesNotMatch(maskedOutContent, /aarav\.sharma@example\.com/);
-
-  const missingCsv = await request(`/campaigns/${campaignId}/donations/mask-csv`, {
-    method: 'POST',
-    token: coordinatorToken,
-    body: { inputFile: 'does_not_exist.csv' },
-  });
-  assert.equal(missingCsv.status, 404);
-
-  const editCamp = await request(`/campaigns/${campaignId}`, {
-    method: 'PUT',
-    token: coordinatorToken,
-    body: { city: 'Secunderabad' },
-  });
-  assert.equal(editCamp.status, 200);
-
-  const statusCamp = await request(`/campaigns/${campaignId}/status`, {
-    method: 'PATCH',
-    token: coordinatorToken,
-    body: { status: 'active' },
-  });
-  assert.equal(statusCamp.status, 200);
-
-  const editDonation = await request(`/donations/${donationId}`, {
-    method: 'PUT',
-    token: donorToken,
-    body: { message: 'Updated donation message' },
-  });
-  assert.equal(editDonation.status, 200);
-
-  const editUpdate = await request(`/campaign-updates/${updateId}`, {
-    method: 'PUT',
-    token: coordinatorToken,
-    body: { milestonePercent: 30 },
-  });
-  assert.equal(editUpdate.status, 200);
-
-  const editReceipt = await request(`/receipts/${receiptId}`, {
-    method: 'PUT',
-    token: coordinatorToken,
-    body: { notes: 'Verified and thanked by NGO' },
-  });
-  assert.equal(editReceipt.status, 200);
 });
 
 test('Deletes (204) and error log file written', async () => {

@@ -3,7 +3,7 @@ const donationController = require('../controllers/donation.controller');
 const authenticate = require('../middleware/auth.middleware');
 const authorize = require('../middleware/role.middleware');
 const {
-  validatePositiveIntParam,
+  validateObjectIdParam,
   validateCreateDonation,
   validateUpdateDonation,
 } = require('../middleware/validate.middleware');
@@ -17,22 +17,22 @@ router.get('/', authorize('admin', 'ngo_coordinator', 'donor'), donationControll
 router.get(
   '/campaign/:campaignId',
   authorize('admin', 'ngo_coordinator'),
-  validatePositiveIntParam('campaignId'),
+  validateObjectIdParam('campaignId'),
   donationController.getDonationsByCampaign
 );
 router.get(
   '/:id',
   authorize('admin', 'ngo_coordinator', 'donor'),
-  validatePositiveIntParam('id'),
+  validateObjectIdParam('id'),
   donationController.getDonationById
 );
 router.put(
   '/:id',
   authorize('donor', 'admin'),
-  validatePositiveIntParam('id'),
+  validateObjectIdParam('id'),
   validateUpdateDonation,
   donationController.updateDonation
 );
-router.delete('/:id', authorize('admin'), validatePositiveIntParam('id'), donationController.deleteDonation);
+router.delete('/:id', authorize('admin'), validateObjectIdParam('id'), donationController.deleteDonation);
 
 module.exports = router;

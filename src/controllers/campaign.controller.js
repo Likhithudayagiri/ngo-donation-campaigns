@@ -1,51 +1,48 @@
-const { getDb } = require('../config/db');
+const Campaign = require('../models/campaign.model');
+const Ngo = require('../models/ngo.model');
+const Donation = require('../models/donation.model');
+const CampaignUpdate = require('../models/campaignUpdate.model');
 const AppError = require('../utils/AppError');
 const { sendSuccess } = require('../utils/response');
 
-function createCampaign(req, res, next) {
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function createCampaign(req, res, next) {
   try {
-    const db = getDb();
     const { ngoId, title, description, cause, city, targetAmount, startDate, endDate, status = 'active' } = req.body;
 
-    const ngo = db.prepare('SELECT * FROM ngos WHERE id = ?').get(Number(ngoId));
+    const ngo = await Ngo.findById(ngoId);
     if (!ngo) {
       return next(new AppError(404, 'Referenced NGO not found'));
     }
 
-    if (req.user.role === 'ngo_coordinator' && ngo.coordinator_id !== req.user.id) {
+    if (req.user.role === 'ngo_coordinator' && ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only create campaigns for your own NGO'));
     }
 
-    if (ngo.is_verified !== 1) {
+    if (!ngo.isVerified) {
       return next(new AppError(403, 'NGO must be verified by an admin before launching a campaign'));
     }
 
-    const result = db
-      .prepare(
-        `INSERT INTO campaigns (ngo_id, created_by, title, description, cause, city, target_amount, start_date, end_date, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        Number(ngoId),
-        req.user.id,
-        title.trim(),
-        description.trim(),
-        cause.trim(),
-        city.trim(),
-        targetAmount,
-        startDate,
-        endDate,
-        status
-      );
+    const created = await Campaign.create({
+      ngo: ngoId,
+      createdBy: req.user.id,
+      title: title.trim(),
+      description: description.trim(),
+      cause: cause.trim(),
+      city: city.trim(),
+      targetAmount,
+      startDate: new Date(startDate),
+      endDate: new Date(endDate),
+      status,
+    });
 
-    const campaign = db
-      .prepare(
-        `SELECT c.*, n.name AS ngo_name, n.city AS ngo_city, n.is_verified AS ngo_is_verified
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(Number(result.lastInsertRowid));
+    const campaign = await Campaign.findById(created._id).populate(
+      'ngo',
+      'name registrationNumber city isVerified verificationStatus'
+    );
 
     return sendSuccess(res, 201, 'Campaign created successfully', campaign);
   } catch (err) {
@@ -53,43 +50,116 @@ function createCampaign(req, res, next) {
   }
 }
 
-function getAllCampaigns(req, res, next) {
+async function getAllCampaigns(req, res, next) {
   try {
-    const db = getDb();
-    const campaigns = db
-      .prepare(
-        `SELECT c.*,
-                n.name AS ngo_name,
-                n.city AS ngo_city,
-                n.is_verified AS ngo_is_verified,
-                ROUND((c.raised_amount * 100.0) / c.target_amount, 2) AS percent_funded
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         ORDER BY c.created_at DESC, c.id DESC`
-      )
-      .all();
+    const {
+      search,
+      title,
+      cause,
+      city,
+      minPercentFunded,
+      maxPercentFunded,
+      sortBy = 'createdAt',
+      order = 'desc',
+      page = 1,
+      limit = 10,
+    } = req.query;
 
-    return sendSuccess(res, 200, 'Campaigns retrieved successfully', campaigns);
+    const matchStage = {};
+
+    const titleQuery = search || title;
+    if (titleQuery && String(titleQuery).trim()) {
+      matchStage.title = { $regex: escapeRegex(String(titleQuery).trim()), $options: 'i' };
+    }
+
+    if (cause && String(cause).trim()) {
+      matchStage.cause = { $regex: `^${escapeRegex(String(cause).trim())}$`, $options: 'i' };
+    }
+
+    if (city && String(city).trim()) {
+      matchStage.city = { $regex: `^${escapeRegex(String(city).trim())}$`, $options: 'i' };
+    }
+
+    const percentFilter = {};
+    if (minPercentFunded !== undefined) {
+      percentFilter.$gte = Number(minPercentFunded);
+    }
+    if (maxPercentFunded !== undefined) {
+      percentFilter.$lte = Number(maxPercentFunded);
+    }
+
+    const sortFieldMap = {
+      target: 'targetAmount',
+      targetAmount: 'targetAmount',
+      raisedAmount: 'raisedAmount',
+      endDate: 'endDate',
+      createdAt: 'createdAt',
+    };
+    const sortField = sortFieldMap[sortBy] || 'createdAt';
+    const sortDir = String(order).toLowerCase() === 'asc' ? 1 : -1;
+
+    const pageNum = Number(page) || 1;
+    const limitNum = Number(limit) || 10;
+    const skip = (pageNum - 1) * limitNum;
+
+    const pipeline = [
+      { $match: matchStage },
+      {
+        $addFields: {
+          percentFunded: {
+            $cond: [
+              { $gt: ['$targetAmount', 0] },
+              { $round: [{ $multiply: [{ $divide: ['$raisedAmount', '$targetAmount'] }, 100] }, 2] },
+              0,
+            ],
+          },
+        },
+      },
+    ];
+
+    if (Object.keys(percentFilter).length > 0) {
+      pipeline.push({ $match: { percentFunded: percentFilter } });
+    }
+
+    pipeline.push(
+      { $sort: { [sortField]: sortDir, _id: -1 } },
+      {
+        $facet: {
+          items: [{ $skip: skip }, { $limit: limitNum }],
+          totalCount: [{ $count: 'count' }],
+        },
+      }
+    );
+
+    const [aggResult] = await Campaign.aggregate(pipeline);
+    const rawItems = aggResult ? aggResult.items : [];
+    const total = aggResult && aggResult.totalCount[0] ? aggResult.totalCount[0].count : 0;
+
+    const populated = await Campaign.populate(rawItems, {
+      path: 'ngo',
+      select: 'name registrationNumber city isVerified verificationStatus',
+    });
+
+    const totalPages = Math.ceil(total / limitNum);
+
+    return sendSuccess(res, 200, 'Campaigns retrieved successfully', populated, {
+      total,
+      page: pageNum,
+      limit: limitNum,
+      totalPages,
+      hasNextPage: pageNum < totalPages,
+      hasPrevPage: pageNum > 1,
+    });
   } catch (err) {
     return next(err);
   }
 }
 
-function getCampaignById(req, res, next) {
+async function getCampaignById(req, res, next) {
   try {
-    const db = getDb();
-    const campaign = db
-      .prepare(
-        `SELECT c.*,
-                n.name AS ngo_name,
-                n.city AS ngo_city,
-                n.is_verified AS ngo_is_verified,
-                ROUND((c.raised_amount * 100.0) / c.target_amount, 2) AS percent_funded
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(Number(req.params.id));
+    const campaign = await Campaign.findById(req.params.id)
+      .populate('ngo', 'name registrationNumber city isVerified verificationStatus')
+      .populate('createdBy', 'name email');
 
     if (!campaign) {
       return next(new AppError(404, 'Campaign not found'));
@@ -101,47 +171,30 @@ function getCampaignById(req, res, next) {
   }
 }
 
-function getCampaignDetails(req, res, next) {
+async function getCampaignDetails(req, res, next) {
   try {
-    const db = getDb();
-    const campaignId = Number(req.params.id);
+    const campaign = await Campaign.findById(req.params.id)
+      .populate({
+        path: 'ngo',
+        select: 'name registrationNumber city isVerified verificationStatus coordinator',
+        populate: { path: 'coordinator', select: 'name email' },
+      })
+      .populate('createdBy', 'name email');
 
-    const details = db
-      .prepare(
-        `SELECT c.*,
-                n.name AS ngo_name,
-                n.registration_number AS ngo_registration_number,
-                n.city AS ngo_city,
-                n.is_verified AS ngo_is_verified,
-                u.name AS coordinator_name,
-                u.email AS coordinator_email,
-                COUNT(DISTINCT d.id) AS total_donations,
-                ROUND((c.raised_amount * 100.0) / c.target_amount, 2) AS percent_funded
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         INNER JOIN users u ON n.coordinator_id = u.id
-         LEFT JOIN donations d ON d.campaign_id = c.id AND d.status = 'completed'
-         WHERE c.id = ?
-         GROUP BY c.id`
-      )
-      .get(campaignId);
-
-    if (!details) {
+    if (!campaign) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    const updates = db
-      .prepare(
-        `SELECT cu.id, cu.title, cu.content, cu.milestone_percent, cu.created_at, u.name AS author_name
-         FROM campaign_updates cu
-         INNER JOIN users u ON cu.author_id = u.id
-         WHERE cu.campaign_id = ?
-         ORDER BY cu.created_at DESC, cu.id DESC`
-      )
-      .all(campaignId);
+    const [totalDonations, updates] = await Promise.all([
+      Donation.countDocuments({ campaign: campaign._id, status: 'completed' }),
+      CampaignUpdate.find({ campaign: campaign._id })
+        .populate('author', 'name email')
+        .sort({ createdAt: -1 }),
+    ]);
 
     return sendSuccess(res, 200, 'Campaign details retrieved successfully', {
-      ...details,
+      ...campaign.toObject(),
+      totalDonations,
       updates,
     });
   } catch (err) {
@@ -149,117 +202,80 @@ function getCampaignDetails(req, res, next) {
   }
 }
 
-function updateCampaign(req, res, next) {
+async function updateCampaign(req, res, next) {
   try {
-    const db = getDb();
-    const campaignId = Number(req.params.id);
-    const existing = db
-      .prepare(
-        `SELECT c.*, n.coordinator_id, n.is_verified
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(campaignId);
-
+    const existing = await Campaign.findById(req.params.id).populate('ngo');
     if (!existing) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    if (req.user.role !== 'admin' && existing.coordinator_id !== req.user.id) {
+    if (req.user.role !== 'admin' && existing.ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only update campaigns belonging to your NGO'));
     }
 
-    if (req.body.status === 'active' && existing.is_verified !== 1) {
+    if (req.body.status === 'active' && !existing.ngo.isVerified) {
       return next(new AppError(403, 'Cannot activate campaign for an unverified NGO'));
     }
 
-    const nextStart = req.body.startDate !== undefined ? req.body.startDate : existing.start_date;
-    const nextEnd = req.body.endDate !== undefined ? req.body.endDate : existing.end_date;
-    if (Date.parse(nextEnd) <= Date.parse(nextStart)) {
-      return next(new AppError(400, 'endDate must be after startDate'));
-    }
+    if (req.body.title !== undefined) existing.title = req.body.title.trim();
+    if (req.body.description !== undefined) existing.description = req.body.description.trim();
+    if (req.body.cause !== undefined) existing.cause = req.body.cause.trim();
+    if (req.body.city !== undefined) existing.city = req.body.city.trim();
+    if (req.body.targetAmount !== undefined) existing.targetAmount = req.body.targetAmount;
+    if (req.body.startDate !== undefined) existing.startDate = new Date(req.body.startDate);
+    if (req.body.endDate !== undefined) existing.endDate = new Date(req.body.endDate);
+    if (req.body.status !== undefined) existing.status = req.body.status;
 
-    db.prepare(
-      `UPDATE campaigns
-       SET title = ?, description = ?, cause = ?, city = ?, target_amount = ?, start_date = ?, end_date = ?, status = ?
-       WHERE id = ?`
-    ).run(
-      req.body.title !== undefined ? req.body.title.trim() : existing.title,
-      req.body.description !== undefined ? req.body.description.trim() : existing.description,
-      req.body.cause !== undefined ? req.body.cause.trim() : existing.cause,
-      req.body.city !== undefined ? req.body.city.trim() : existing.city,
-      req.body.targetAmount !== undefined ? req.body.targetAmount : existing.target_amount,
-      nextStart,
-      nextEnd,
-      req.body.status !== undefined ? req.body.status : existing.status,
-      campaignId
+    await existing.save();
+    const updated = await Campaign.findById(existing._id).populate(
+      'ngo',
+      'name registrationNumber city isVerified verificationStatus'
     );
 
-    const updated = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
     return sendSuccess(res, 200, 'Campaign updated successfully', updated);
   } catch (err) {
     return next(err);
   }
 }
 
-function updateCampaignStatus(req, res, next) {
+async function updateCampaignStatus(req, res, next) {
   try {
-    const db = getDb();
-    const campaignId = Number(req.params.id);
     const { status } = req.body;
-
-    const existing = db
-      .prepare(
-        `SELECT c.*, n.coordinator_id, n.is_verified
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(campaignId);
+    const existing = await Campaign.findById(req.params.id).populate('ngo');
 
     if (!existing) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    if (req.user.role !== 'admin' && existing.coordinator_id !== req.user.id) {
+    if (req.user.role !== 'admin' && existing.ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only change status of your own NGO campaigns'));
     }
 
-    if (status === 'active' && existing.is_verified !== 1) {
+    if (status === 'active' && !existing.ngo.isVerified) {
       return next(new AppError(403, 'NGO must be verified before activating a campaign'));
     }
 
-    db.prepare('UPDATE campaigns SET status = ? WHERE id = ?').run(status, campaignId);
-    const updated = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(campaignId);
-    return sendSuccess(res, 200, 'Campaign status updated successfully', updated);
+    existing.status = status;
+    await existing.save();
+
+    return sendSuccess(res, 200, 'Campaign status updated successfully', existing);
   } catch (err) {
     return next(err);
   }
 }
 
-function deleteCampaign(req, res, next) {
+async function deleteCampaign(req, res, next) {
   try {
-    const db = getDb();
-    const campaignId = Number(req.params.id);
-    const existing = db
-      .prepare(
-        `SELECT c.*, n.coordinator_id
-         FROM campaigns c
-         INNER JOIN ngos n ON c.ngo_id = n.id
-         WHERE c.id = ?`
-      )
-      .get(campaignId);
-
+    const existing = await Campaign.findById(req.params.id).populate('ngo');
     if (!existing) {
       return next(new AppError(404, 'Campaign not found'));
     }
 
-    if (req.user.role !== 'admin' && existing.coordinator_id !== req.user.id) {
+    if (req.user.role !== 'admin' && existing.ngo.coordinator.toString() !== req.user.id) {
       return next(new AppError(403, 'You can only delete campaigns belonging to your NGO'));
     }
 
-    db.prepare('DELETE FROM campaigns WHERE id = ?').run(campaignId);
+    await existing.deleteOne();
     return sendSuccess(res, 204, 'Campaign deleted');
   } catch (err) {
     return next(err);

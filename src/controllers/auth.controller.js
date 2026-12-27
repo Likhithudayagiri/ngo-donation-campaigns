@@ -1,29 +1,36 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { getDb } = require('../config/db');
+const User = require('../models/user.model');
 const env = require('../config/env');
 const AppError = require('../utils/AppError');
 const { sendSuccess } = require('../utils/response');
 
 async function register(req, res, next) {
   try {
-    const db = getDb();
     const { name, email, password, role = 'donor' } = req.body;
     const normalizedEmail = email.trim().toLowerCase();
 
-    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
+    const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
       return next(new AppError(409, 'A user with this email already exists'));
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const result = db
-      .prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)')
-      .run(name.trim(), normalizedEmail, passwordHash, role);
+    const created = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      passwordHash,
+      role,
+    });
 
-    const user = db
-      .prepare('SELECT id, name, email, role, created_at FROM users WHERE id = ?')
-      .get(Number(result.lastInsertRowid));
+    const user = {
+      id: created._id,
+      _id: created._id,
+      name: created.name,
+      email: created.email,
+      role: created.role,
+      createdAt: created.createdAt,
+    };
 
     return sendSuccess(res, 201, 'User registered successfully', { user });
   } catch (err) {
@@ -33,25 +40,21 @@ async function register(req, res, next) {
 
 async function login(req, res, next) {
   try {
-    const db = getDb();
     const { email, password } = req.body;
     const normalizedEmail = email.trim().toLowerCase();
 
-    const user = db
-      .prepare('SELECT id, name, email, password_hash, role, created_at FROM users WHERE email = ?')
-      .get(normalizedEmail);
-
+    const user = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
     if (!user) {
       return next(new AppError(401, 'Invalid email or password'));
     }
 
-    const passwordMatches = await bcrypt.compare(password, user.password_hash);
+    const passwordMatches = await bcrypt.compare(password, user.passwordHash);
     if (!passwordMatches) {
       return next(new AppError(401, 'Invalid email or password'));
     }
 
     const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role, name: user.name },
+      { id: user._id.toString(), email: user.email, role: user.role, name: user.name },
       env.jwtSecret,
       { expiresIn: env.jwtExpiresIn }
     );
@@ -60,11 +63,12 @@ async function login(req, res, next) {
       token,
       expiresIn: env.jwtExpiresIn,
       user: {
-        id: user.id,
+        id: user._id,
+        _id: user._id,
         name: user.name,
         email: user.email,
         role: user.role,
-        created_at: user.created_at,
+        createdAt: user.createdAt,
       },
     });
   } catch (err) {
@@ -72,13 +76,9 @@ async function login(req, res, next) {
   }
 }
 
-function getMe(req, res, next) {
+async function getMe(req, res, next) {
   try {
-    const db = getDb();
-    const user = db
-      .prepare('SELECT id, name, email, role, created_at FROM users WHERE id = ?')
-      .get(req.user.id);
-
+    const user = await User.findById(req.user.id);
     if (!user) {
       return next(new AppError(404, 'Authenticated user not found'));
     }

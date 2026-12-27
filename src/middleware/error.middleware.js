@@ -14,18 +14,19 @@ async function errorHandler(err, req, res, next) {
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
     statusCode = 400;
     message = 'Malformed JSON in request body';
-  } else if (err.code === 'ERR_SQLITE_ERROR' || String(err.message || '').includes('SQLITE_CONSTRAINT')) {
-    const msg = String(err.message || '');
-    if (msg.includes('UNIQUE')) {
-      statusCode = 409;
-      message = 'A record with the provided unique field already exists';
-    } else if (msg.includes('FOREIGN KEY')) {
-      statusCode = 400;
-      message = 'Invalid foreign key reference';
-    } else if (msg.includes('CHECK') || msg.includes('NOT NULL')) {
-      statusCode = 400;
-      message = 'Database constraint validation failed';
-    }
+  } else if (err.name === 'ValidationError') {
+    statusCode = 400;
+    message = 'Schema validation failed';
+    errors = Object.values(err.errors).map((e) => e.message);
+  } else if (err.name === 'CastError') {
+    statusCode = 400;
+    message = `Invalid ${err.path}: ${err.value}`;
+  } else if (err.code === 11000) {
+    statusCode = 409;
+    const dupFields = Object.keys(err.keyPattern || {});
+    message = dupFields.length
+      ? `Duplicate value for unique field(s): ${dupFields.join(', ')}`
+      : 'A record with the provided unique value already exists';
   } else if (!(err instanceof AppError) && statusCode === 500) {
     message = 'Internal server error';
   }

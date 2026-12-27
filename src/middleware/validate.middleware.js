@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const AppError = require('../utils/AppError');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -6,6 +7,8 @@ const CAMPAIGN_STATUSES = ['draft', 'active', 'completed', 'closed'];
 const PAYMENT_METHODS = ['upi', 'card', 'netbanking', 'bank_transfer'];
 const DONATION_STATUSES = ['pledged', 'completed', 'cancelled'];
 const VERIFICATION_STATUSES = ['verified', 'rejected'];
+const SORT_FIELDS = ['target', 'targetAmount', 'raisedAmount', 'endDate', 'createdAt'];
+const SORT_ORDERS = ['asc', 'desc'];
 
 function isNonEmptyString(val, minLen = 1) {
   return typeof val === 'string' && val.trim().length >= minLen;
@@ -13,16 +16,14 @@ function isNonEmptyString(val, minLen = 1) {
 
 function isValidDateString(val) {
   if (typeof val !== 'string' || !val.trim()) return false;
-  const parsed = Date.parse(val);
-  return !Number.isNaN(parsed);
+  return !Number.isNaN(Date.parse(val));
 }
 
-function validatePositiveIntParam(paramName = 'id') {
+function validateObjectIdParam(paramName = 'id') {
   return (req, _res, next) => {
     const raw = req.params[paramName];
-    const num = Number(raw);
-    if (!Number.isInteger(num) || num <= 0) {
-      return next(new AppError(400, `Parameter '${paramName}' must be a positive integer`));
+    if (!mongoose.isValidObjectId(raw)) {
+      return next(new AppError(400, `Parameter '${paramName}' must be a valid MongoDB ObjectId`));
     }
     return next();
   };
@@ -106,7 +107,7 @@ function validateCreateCampaign(req, _res, next) {
   const { ngoId, title, description, cause, city, targetAmount, startDate, endDate, status } = req.body || {};
   const errors = [];
 
-  if (!Number.isInteger(Number(ngoId)) || Number(ngoId) <= 0) errors.push('ngoId must be a positive integer');
+  if (!mongoose.isValidObjectId(ngoId)) errors.push('ngoId must be a valid ObjectId');
   if (!isNonEmptyString(title, 3)) errors.push('title must be at least 3 characters');
   if (!isNonEmptyString(description, 5)) errors.push('description must be at least 5 characters');
   if (!isNonEmptyString(cause, 2)) errors.push('cause must be at least 2 characters');
@@ -166,13 +167,49 @@ function validateCampaignStatus(req, _res, next) {
   return next();
 }
 
+function validateCampaignQuery(req, _res, next) {
+  const { minPercentFunded, maxPercentFunded, sortBy, order, page, limit } = req.query;
+  const errors = [];
+
+  if (minPercentFunded !== undefined) {
+    const min = Number(minPercentFunded);
+    if (!Number.isFinite(min) || min < 0) errors.push('minPercentFunded must be a non-negative number');
+  }
+  if (maxPercentFunded !== undefined) {
+    const max = Number(maxPercentFunded);
+    if (!Number.isFinite(max) || max < 0) errors.push('maxPercentFunded must be a non-negative number');
+  }
+  if (
+    minPercentFunded !== undefined &&
+    maxPercentFunded !== undefined &&
+    Number(minPercentFunded) > Number(maxPercentFunded)
+  ) {
+    errors.push('minPercentFunded cannot exceed maxPercentFunded');
+  }
+  if (sortBy !== undefined && !SORT_FIELDS.includes(sortBy)) {
+    errors.push(`sortBy must be one of: ${SORT_FIELDS.join(', ')}`);
+  }
+  if (order !== undefined && !SORT_ORDERS.includes(order.toLowerCase())) {
+    errors.push(`order must be one of: ${SORT_ORDERS.join(', ')}`);
+  }
+  if (page !== undefined) {
+    const p = Number(page);
+    if (!Number.isInteger(p) || p < 1) errors.push('page must be a positive integer');
+  }
+  if (limit !== undefined) {
+    const l = Number(limit);
+    if (!Number.isInteger(l) || l < 1 || l > 100) errors.push('limit must be an integer between 1 and 100');
+  }
+
+  if (errors.length > 0) return next(new AppError(400, 'Invalid query parameters', errors));
+  return next();
+}
+
 function validateCreateDonation(req, _res, next) {
   const { campaignId, amount, paymentMethod, message } = req.body || {};
   const errors = [];
 
-  if (!Number.isInteger(Number(campaignId)) || Number(campaignId) <= 0) {
-    errors.push('campaignId must be a positive integer');
-  }
+  if (!mongoose.isValidObjectId(campaignId)) errors.push('campaignId must be a valid ObjectId');
   if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
     errors.push('amount must be a positive number');
   }
@@ -209,9 +246,7 @@ function validateCreateCampaignUpdate(req, _res, next) {
   const { campaignId, title, content, milestonePercent } = req.body || {};
   const errors = [];
 
-  if (!Number.isInteger(Number(campaignId)) || Number(campaignId) <= 0) {
-    errors.push('campaignId must be a positive integer');
-  }
+  if (!mongoose.isValidObjectId(campaignId)) errors.push('campaignId must be a valid ObjectId');
   if (!isNonEmptyString(title, 3)) errors.push('title must be at least 3 characters');
   if (!isNonEmptyString(content, 5)) errors.push('content must be at least 5 characters');
   if (
@@ -249,12 +284,8 @@ function validateCreateReceipt(req, _res, next) {
   const { donationId, notes } = req.body || {};
   const errors = [];
 
-  if (!Number.isInteger(Number(donationId)) || Number(donationId) <= 0) {
-    errors.push('donationId must be a positive integer');
-  }
-  if (notes !== undefined && typeof notes !== 'string') {
-    errors.push('notes must be a string');
-  }
+  if (!mongoose.isValidObjectId(donationId)) errors.push('donationId must be a valid ObjectId');
+  if (notes !== undefined && typeof notes !== 'string') errors.push('notes must be a string');
 
   if (errors.length > 0) return next(new AppError(400, 'Validation failed', errors));
   return next();
@@ -277,7 +308,7 @@ function validateMaskCsvRequest(req, _res, next) {
 }
 
 module.exports = {
-  validatePositiveIntParam,
+  validateObjectIdParam,
   validateRegister,
   validateLogin,
   validateCreateNgo,
@@ -286,6 +317,7 @@ module.exports = {
   validateCreateCampaign,
   validateUpdateCampaign,
   validateCampaignStatus,
+  validateCampaignQuery,
   validateCreateDonation,
   validateUpdateDonation,
   validateCreateCampaignUpdate,
