@@ -1,23 +1,26 @@
 const test = require('node:test');
+const mongoose = require('mongoose');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const jwt = require('jsonwebtoken');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_key_for_phase2';
 process.env.JWT_EXPIRES_IN = '1h';
-process.env.MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ngo_test_placeholder';
+
 process.env.LOG_DIR = path.resolve(process.cwd(), 'logs');
 process.env.RECEIPTS_DIR = path.resolve(process.cwd(), 'storage', 'test_receipts_mongo');
 process.env.EXPORTS_DIR = path.resolve(process.cwd(), 'storage', 'test_exports_mongo');
 
 const env = require('../src/config/env');
+if (!env.mongodbUri.includes('ngo_campaign_test')) {
+  throw new Error('Tests must use the ngo_campaign_test database');
+}
 const { connectDatabase, closeDatabase } = require('../src/config/db');
 const Ngo = require('../src/models/ngo.model');
 const app = require('../src/app');
 
-let mongod;
 let server;
 let baseUrl;
 
@@ -63,8 +66,8 @@ test.before(async () => {
   await fs.rm(env.receiptsDir, { recursive: true, force: true });
   await fs.rm(env.exportsDir, { recursive: true, force: true });
 
-  mongod = await MongoMemoryServer.create();
-  await connectDatabase(mongod.getUri());
+  await connectDatabase(env.mongodbUri);
+  await mongoose.connection.dropDatabase();
 
   await new Promise((resolve) => {
     server = app.listen(0, '127.0.0.1', () => {
@@ -76,9 +79,10 @@ test.before(async () => {
 });
 
 test.after(async () => {
+  if (server) {
   await new Promise((resolve) => server.close(resolve));
+}
   await closeDatabase();
-  if (mongod) await mongod.stop();
   await fs.rm(env.receiptsDir, { recursive: true, force: true });
   await fs.rm(env.exportsDir, { recursive: true, force: true });
 });
@@ -372,8 +376,25 @@ test('Campaigns: verified NGO gate, ObjectId validation, and Phase 2 Query API (
   assert.equal(sortedPage2.data.data.length, 1);
   assert.equal(sortedPage2.data.data[0].raisedAmount, 2000);
 
+
+  // Combined percent-funded filters with pagination
+  const filteredPage = await request(
+    '/campaigns?minPercentFunded=40&maxPercentFunded=90&page=1&limit=1',
+    { token: donorToken }
+  );
+
+  assert.equal(filteredPage.status, 200);
+  assert.equal(filteredPage.data.data.length, 1);
+  assert.equal(filteredPage.data.meta.total, 2);
+  assert.equal(filteredPage.data.meta.totalPages, 2);
+  assert.equal(filteredPage.data.meta.hasNextPage, true);
+  assert.ok(filteredPage.data.data[0].percentFunded >= 40);
+  assert.ok(filteredPage.data.data[0].percentFunded <= 90);
+
+
   // Sort by endDate asc
   const sortEnd = await request('/campaigns?sortBy=endDate&order=asc', { token: donorToken });
+
   assert.equal(sortEnd.status, 200);
   assert.equal(sortEnd.data.data[0].title, 'Urban School Water Filters');
 
