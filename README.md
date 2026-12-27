@@ -123,3 +123,5 @@ Protected by JWT + RBAC (`admin`, `ngo_coordinator`, `donor`). Supports combinin
 | `GET` | `/receipts/:id/file` | `admin`, `ngo_coordinator`, `donor` | Read/download receipt `.txt` file via `fs/promises` | Dinesh |
 | `PUT` | `/receipts/:id` | `ngo_coordinator` (owner), `admin` | Update receipt notes & regenerate `.txt` file | Dinesh |
 | `DELETE` | `/receipts/:id` | `admin` | Delete receipt record and `.txt` file | Dinesh |
+
+NGOs module owner: Rudra Sai
