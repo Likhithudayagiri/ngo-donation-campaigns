@@ -86,7 +86,6 @@ Protected by JWT + RBAC (`admin`, `ngo_coordinator`, `donor`). Supports combinin
 
 | Method | Endpoint | Access (RBAC) | Purpose | Owner |
 | --- | --- | --- | --- | --- |
-| `GET` | `/health` | Public | Health check | Jashwanth |
 | `POST` | `/auth/register` | Public | Register user (`admin`, `ngo_coordinator`, `donor`) | Jashwanth |
 | `POST` | `/auth/login` | Public | Login and issue JWT | Jashwanth |
 | `GET` | `/auth/me` | `admin`, `ngo_coordinator`, `donor` | Get authenticated user profile | Jashwanth |
@@ -103,6 +102,7 @@ Protected by JWT + RBAC (`admin`, `ngo_coordinator`, `donor`). Supports combinin
 | `PUT` | `/campaigns/:id` | `ngo_coordinator` (owner), `admin` | Update campaign | Tejaswani |
 | `PATCH` | `/campaigns/:id/status` | `ngo_coordinator` (owner), `admin` | Update campaign status | Tejaswani |
 | `DELETE` | `/campaigns/:id` | `ngo_coordinator` (owner), `admin` | Delete campaign | Tejaswani |
+| `GET` | `/health` | Public | Health check | Likhith |
 | `GET` | `/campaigns/:id/donations/export` | `ngo_coordinator` (owner), `admin` | Stream campaign donations to CSV with masked emails (`stream.pipeline`) | Likhith |
 | `POST` | `/campaigns/:id/donations/mask-csv` | `ngo_coordinator` (owner), `admin` | Stream CSV file via `fs.createReadStream` -> `Transform` (mask + bad rows) -> `fs.createWriteStream` | Likhith |
 | `POST` | `/donations` | `donor` | Pledge donation, increment raised amount, generate receipt `.txt` | Likhith |
