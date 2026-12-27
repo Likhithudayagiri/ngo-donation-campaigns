@@ -1,0 +1,11 @@
+donation_id,campaign_id,donor_name,donor_email,amount,payment_method,status,donated_at
+101,1,Aarav Sharma,aarav.sharma@example.com,2500.00,upi,completed,2026-12-01T10:15:00Z
+102,1,Priya Nair,priya.nair@orgmail.in,5000.00,card,completed,2026-12-02T11:30:00Z
+103,1,Bad Email Row,not-an-email,1200.00,upi,completed,2026-12-03T09:00:00Z
+104,1,Rohan Verma,rohan.verma@gmail.com,1500.50,netbanking,completed,2026-12-04T14:20:00Z
+105,1,Zero Amount Row,zero.donor@example.com,0,upi,completed,2026-12-05T08:10:00Z
+106,1,Ananya Iyer,aiyer@university.edu,10000.00,bank_transfer,completed,2026-12-06T16:45:00Z
+107,1,Missing Columns Row,badrow@example.com,500.00
+108,1,Vikram Rao,v@short.co,750.00,upi,completed,2026-12-07T12:00:00Z
+109,1,Meera Patel,meera.patel@yahoo.com,-250,card,completed,2026-12-08T13:15:00Z
+110,1,Karthik Reddy,karthik.reddy@outlook.com,3200.00,upi,completed,2026-12-09T17:40:00Z

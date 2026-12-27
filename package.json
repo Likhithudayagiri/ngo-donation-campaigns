@@ -1,0 +1,30 @@
+{
+  "name": "ngo-donation-campaigns-api",
+  "version": "1.0.0",
+  "description": "Section 307 LG-8 - NGO Donation Campaigns Backend API (Phase 1: SQLite)",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "seed": "node src/scripts/seed.js",
+    "test": "node --test tests/api.test.js"
+  },
+  "keywords": [
+    "express",
+    "sqlite",
+    "jwt",
+    "rbac",
+    "ngo",
+    "donations"
+  ],
+  "author": "Section 307 - LG-8",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3"
+  }
+}

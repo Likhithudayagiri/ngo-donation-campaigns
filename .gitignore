@@ -1,0 +1,9 @@
+node_modules/
+.env
+*.db
+*.sqlite
+*.sqlite-journal
+logs/
+storage/
+!storage/.gitkeep
+!logs/.gitkeep

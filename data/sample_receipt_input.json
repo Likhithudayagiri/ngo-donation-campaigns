@@ -1,0 +1,93 @@
+{
+  "users": [
+    {
+      "name": "Jashwanth Admin",
+      "email": "admin@ngocampaigns.org",
+      "password": "Password@123",
+      "role": "admin"
+    },
+    {
+      "name": "Rudra Sai Coordinator",
+      "email": "coordinator@greenhope.org",
+      "password": "Password@123",
+      "role": "ngo_coordinator"
+    },
+    {
+      "name": "Likhith Donor",
+      "email": "donor@example.com",
+      "password": "Password@123",
+      "role": "donor"
+    }
+  ],
+  "ngos": [
+    {
+      "name": "Green Hope Foundation",
+      "registrationNumber": "NGO-HYD-2026-001",
+      "email": "contact@greenhope.org",
+      "city": "Hyderabad",
+      "description": "Community education and clean water initiatives across Telangana.",
+      "verify": true
+    },
+    {
+      "name": "Rural Relief Trust",
+      "registrationNumber": "NGO-BLR-2026-002",
+      "email": "hello@ruralrelief.org",
+      "city": "Bengaluru",
+      "description": "Emergency food and medical aid for rural families.",
+      "verify": false
+    }
+  ],
+  "campaigns": [
+    {
+      "ngoRegistrationNumber": "NGO-HYD-2026-001",
+      "title": "Clean Drinking Water for 20 Schools",
+      "description": "Installing RO filtration units and rainwater harvesting tanks in rural government schools.",
+      "cause": "Clean Water",
+      "city": "Hyderabad",
+      "targetAmount": 100000,
+      "startDate": "2026-12-01",
+      "endDate": "2027-03-31",
+      "status": "active"
+    },
+    {
+      "ngoRegistrationNumber": "NGO-HYD-2026-001",
+      "title": "Digital Classrooms for Tribal Youth",
+      "description": "Providing solar-powered tablets and STEM learning kits for high school students.",
+      "cause": "Education",
+      "city": "Warangal",
+      "targetAmount": 50000,
+      "startDate": "2026-12-10",
+      "endDate": "2027-04-30",
+      "status": "active"
+    }
+  ],
+  "donations": [
+    {
+      "campaignTitle": "Clean Drinking Water for 20 Schools",
+      "donorEmail": "donor@example.com",
+      "amount": 5000,
+      "paymentMethod": "upi",
+      "message": "Happy to support clean water for schools!"
+    },
+    {
+      "campaignTitle": "Digital Classrooms for Tribal Youth",
+      "donorEmail": "donor@example.com",
+      "amount": 2500,
+      "paymentMethod": "card",
+      "message": "Best wishes for the digital classrooms project."
+    }
+  ],
+  "sampleReceiptInput": {
+    "receiptNumber": "RCPT-SAMPLE-2026-001",
+    "issuedAt": "2026-12-20T10:00:00.000Z",
+    "donorName": "Likhith Donor",
+    "donorEmail": "donor@example.com",
+    "ngoName": "Green Hope Foundation",
+    "ngoRegistrationNumber": "NGO-HYD-2026-001",
+    "campaignTitle": "Clean Drinking Water for 20 Schools",
+    "amount": 5000,
+    "paymentMethod": "upi",
+    "donationId": 1,
+    "notes": "Sample receipt generated from seed data."
+  }
+}
