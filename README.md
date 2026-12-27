@@ -32,6 +32,14 @@ See [OWNERSHIP.md](OWNERSHIP.md) for the resource ownership note.
    ```bash
    cp .env.example .env
    ```
+   - **Local MongoDB**:
+     ```env
+     MONGODB_URI=mongodb://127.0.0.1:27017/ngo_donation_campaigns
+     ```
+   - **MongoDB Atlas**:
+     ```env
+     MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/ngo_donation_campaigns?retryWrites=true&w=majority
+     ```
 4. **Seed sample data** (optional, populates MongoDB collections and generates sample receipt `.txt` files):
    ```bash
    npm run seed

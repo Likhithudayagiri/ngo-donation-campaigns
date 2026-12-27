@@ -14,6 +14,7 @@ process.env.EXPORTS_DIR = path.resolve(process.cwd(), 'storage', 'test_exports_m
 
 const env = require('../src/config/env');
 const { connectDatabase, closeDatabase } = require('../src/config/db');
+const Ngo = require('../src/models/ngo.model');
 const app = require('../src/app');
 
 let mongod;
@@ -486,6 +487,24 @@ test('Deletes (204) and error log file written', async () => {
   });
   assert.equal(delNgo.status, 204);
 
+  // Verify 500 central error-handler path writes to logs/error.log and returns uniform JSON
+  const originalNgoFind = Ngo.find;
+  Ngo.find = () => {
+    throw new Error('Simulated unexpected database failure');
+  };
+  try {
+    const serverErrorRes = await request('/ngos', { token: adminToken });
+    assert.equal(serverErrorRes.status, 500);
+    assert.deepEqual(serverErrorRes.data, {
+      success: false,
+      message: 'Internal server error',
+    });
+  } finally {
+    Ngo.find = originalNgoFind;
+  }
+
   const errorLog = await fs.readFile(path.join(env.logDir, 'error.log'), 'utf8');
   assert.match(errorLog, /status=404/);
+  assert.match(errorLog, /status=500/);
+  assert.match(errorLog, /status=500 \| message=Internal server error \| stack=Error: Simulated unexpected database failure/);
 });

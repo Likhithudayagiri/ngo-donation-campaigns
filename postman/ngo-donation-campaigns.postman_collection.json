@@ -51,7 +51,7 @@
       "name": "01 - Health",
       "item": [
         {
-          "name": "Health Check (200)",
+          "name": "GET /health - Success (200)",
           "request": {
             "method": "GET",
             "header": [],
@@ -79,7 +79,34 @@
           ]
         },
         {
-          "name": "Unknown Route (404)",
+          "name": "POST /health - Method/Route Not Found (404)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /unknown-route - Route Not Found (404)",
           "request": {
             "method": "GET",
             "header": [],
@@ -111,7 +138,7 @@
       "name": "02 - Auth (Jashwanth)",
       "item": [
         {
-          "name": "Register Admin (201)",
+          "name": "POST /auth/register - Admin (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -153,7 +180,7 @@
           ]
         },
         {
-          "name": "Register Coordinator (201)",
+          "name": "POST /auth/register - Coordinator (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -195,7 +222,7 @@
           ]
         },
         {
-          "name": "Register Donor (201)",
+          "name": "POST /auth/register - Donor (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -237,7 +264,7 @@
           ]
         },
         {
-          "name": "Register Validation Error (400)",
+          "name": "POST /auth/register - Validation Error (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -279,7 +306,7 @@
           ]
         },
         {
-          "name": "Register Duplicate Email (409)",
+          "name": "POST /auth/register - Duplicate Email (409)",
           "request": {
             "method": "POST",
             "header": [
@@ -321,7 +348,7 @@
           ]
         },
         {
-          "name": "Login Admin (200)",
+          "name": "POST /auth/login - Admin (200)",
           "request": {
             "method": "POST",
             "header": [
@@ -364,7 +391,7 @@
           ]
         },
         {
-          "name": "Login Coordinator (200)",
+          "name": "POST /auth/login - Coordinator (200)",
           "request": {
             "method": "POST",
             "header": [
@@ -407,7 +434,7 @@
           ]
         },
         {
-          "name": "Login Donor (200)",
+          "name": "POST /auth/login - Donor (200)",
           "request": {
             "method": "POST",
             "header": [
@@ -450,7 +477,49 @@
           ]
         },
         {
-          "name": "Login Wrong Password (401)",
+          "name": "POST /auth/login - Validation Error (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"bad-email\",\n  \"password\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login - Wrong Password (401)",
           "request": {
             "method": "POST",
             "header": [
@@ -492,7 +561,7 @@
           ]
         },
         {
-          "name": "Get Me Success (200)",
+          "name": "GET /auth/me - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -525,7 +594,7 @@
           ]
         },
         {
-          "name": "Get Me Unauthorized (401)",
+          "name": "GET /auth/me - Unauthorized (401)",
           "request": {
             "method": "GET",
             "header": [],
@@ -558,7 +627,7 @@
       "name": "03 - NGOs (Rudra Sai)",
       "item": [
         {
-          "name": "Create NGO Forbidden for Donor (403)",
+          "name": "POST /ngos - Forbidden for Donor (403)",
           "request": {
             "method": "POST",
             "header": [
@@ -603,7 +672,7 @@
           ]
         },
         {
-          "name": "Create NGO Validation Error (400)",
+          "name": "POST /ngos - Validation Error (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -648,7 +717,7 @@
           ]
         },
         {
-          "name": "Create NGO Success (201)",
+          "name": "POST /ngos - Success (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -694,7 +763,7 @@
           ]
         },
         {
-          "name": "Create Unverified NGO for Delete/Gate Test (201)",
+          "name": "POST /ngos - Unverified NGO for Gate Test (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -740,7 +809,7 @@
           ]
         },
         {
-          "name": "Create Duplicate NGO Registration (409)",
+          "name": "POST /ngos - Duplicate Registration (409)",
           "request": {
             "method": "POST",
             "header": [
@@ -785,7 +854,7 @@
           ]
         },
         {
-          "name": "List NGOs (200)",
+          "name": "GET /ngos - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -817,7 +886,34 @@
           ]
         },
         {
-          "name": "Get NGO By ID (200)",
+          "name": "GET /ngos - Unauthorized (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ngos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ngos"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /ngos/:id - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -850,7 +946,7 @@
           ]
         },
         {
-          "name": "Get NGO Not Found (404)",
+          "name": "GET /ngos/:id - Not Found (404)",
           "request": {
             "method": "GET",
             "header": [
@@ -883,7 +979,7 @@
           ]
         },
         {
-          "name": "Get NGO Invalid ID (400)",
+          "name": "GET /ngos/:id - Invalid ID (400)",
           "request": {
             "method": "GET",
             "header": [
@@ -916,7 +1012,7 @@
           ]
         },
         {
-          "name": "Update NGO Success (200)",
+          "name": "PUT /ngos/:id - Success (200)",
           "request": {
             "method": "PUT",
             "header": [
@@ -962,7 +1058,99 @@
           ]
         },
         {
-          "name": "Verify NGO Forbidden for Coordinator (403)",
+          "name": "PUT /ngos/:id - Empty Body Validation (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ngos/{{ngoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ngos",
+                "{{ngoId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /ngos/:id - Forbidden for Donor (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ngos/{{ngoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ngos",
+                "{{ngoId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Mumbai\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /ngos/:id/verify - Forbidden for Coordinator (403)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -1009,7 +1197,7 @@
           ]
         },
         {
-          "name": "Verify NGO Success by Admin (200)",
+          "name": "PATCH /ngos/:id/verify - Success by Admin (200)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -1056,7 +1244,7 @@
           ]
         },
         {
-          "name": "Verify NGO Invalid Status (400)",
+          "name": "PATCH /ngos/:id/verify - Invalid Status (400)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -1108,7 +1296,7 @@
       "name": "04 - Campaigns (Tejaswani)",
       "item": [
         {
-          "name": "Create Campaign on Unverified NGO Blocked (403)",
+          "name": "POST /campaigns - Unverified NGO Blocked (403)",
           "request": {
             "method": "POST",
             "header": [
@@ -1153,7 +1341,7 @@
           ]
         },
         {
-          "name": "Create Campaign Validation Error (400)",
+          "name": "POST /campaigns - Validation Error (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -1198,7 +1386,7 @@
           ]
         },
         {
-          "name": "Create Campaign Success (201)",
+          "name": "POST /campaigns - Success (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -1244,7 +1432,7 @@
           ]
         },
         {
-          "name": "List Campaigns (200)",
+          "name": "GET /campaigns - List Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1276,7 +1464,7 @@
           ]
         },
         {
-          "name": "Query Campaigns Search, Filter, Sort & Paginate (200)",
+          "name": "GET /campaigns - Search, Filter, Sort & Paginate (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1347,7 +1535,7 @@
           ]
         },
         {
-          "name": "Query Campaigns Invalid Params (400)",
+          "name": "GET /campaigns - Invalid Query Params (400)",
           "request": {
             "method": "GET",
             "header": [
@@ -1393,7 +1581,7 @@
           ]
         },
         {
-          "name": "List Campaigns Unauthorized (401)",
+          "name": "GET /campaigns - Unauthorized (401)",
           "request": {
             "method": "GET",
             "header": [],
@@ -1420,7 +1608,7 @@
           ]
         },
         {
-          "name": "Get Campaign By ID (200)",
+          "name": "GET /campaigns/:id - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1453,7 +1641,73 @@
           ]
         },
         {
-          "name": "Get Campaign Details Populate (200)",
+          "name": "GET /campaigns/:id - Invalid ID (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns/invalid-id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns",
+                "invalid-id"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /campaigns/:id - Not Found (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /campaigns/:id/details - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1487,7 +1741,7 @@
           ]
         },
         {
-          "name": "Get Campaign Not Found (404)",
+          "name": "GET /campaigns/:id/details - Not Found (404)",
           "request": {
             "method": "GET",
             "header": [
@@ -1497,13 +1751,14 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/campaigns/000000000000000000000001",
+              "raw": "{{baseUrl}}/campaigns/000000000000000000000001/details",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "campaigns",
-                "000000000000000000000001"
+                "000000000000000000000001",
+                "details"
               ]
             }
           },
@@ -1520,7 +1775,7 @@
           ]
         },
         {
-          "name": "Update Campaign Success (200)",
+          "name": "PUT /campaigns/:id - Success (200)",
           "request": {
             "method": "PUT",
             "header": [
@@ -1566,7 +1821,99 @@
           ]
         },
         {
-          "name": "Update Campaign Status Success (200)",
+          "name": "PUT /campaigns/:id - Validation Error (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns/{{campaignId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns",
+                "{{campaignId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetAmount\": -100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /campaigns/:id - Forbidden for Donor (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns/{{campaignId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns",
+                "{{campaignId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Delhi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /campaigns/:id/status - Success (200)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -1613,7 +1960,54 @@
           ]
         },
         {
-          "name": "Update Campaign Status Forbidden for Donor (403)",
+          "name": "PATCH /campaigns/:id/status - Invalid Status (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns/{{campaignId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns",
+                "{{campaignId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"invalid_state\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /campaigns/:id/status - Forbidden for Donor (403)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -1665,7 +2059,7 @@
       "name": "05 - Donations & CSV Streams (Likhith)",
       "item": [
         {
-          "name": "Create Donation Forbidden for Coordinator (403)",
+          "name": "POST /donations - Forbidden for Coordinator (403)",
           "request": {
             "method": "POST",
             "header": [
@@ -1710,7 +2104,7 @@
           ]
         },
         {
-          "name": "Create Donation Validation Error (400)",
+          "name": "POST /donations - Validation Error (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -1755,7 +2149,7 @@
           ]
         },
         {
-          "name": "Create Donation & Generate Receipt File (201)",
+          "name": "POST /donations - Success & Generate Receipt (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -1803,7 +2197,7 @@
           ]
         },
         {
-          "name": "List Donations (200)",
+          "name": "GET /donations - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1835,7 +2229,34 @@
           ]
         },
         {
-          "name": "List Campaign Donations JOIN (200)",
+          "name": "GET /donations - Unauthorized (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/donations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "donations"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /donations/campaign/:campaignId - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1869,7 +2290,7 @@
           ]
         },
         {
-          "name": "List Campaign Donations Forbidden for Donor (403)",
+          "name": "GET /donations/campaign/:campaignId - Forbidden for Donor (403)",
           "request": {
             "method": "GET",
             "header": [
@@ -1903,7 +2324,41 @@
           ]
         },
         {
-          "name": "Get Donation By ID (200)",
+          "name": "GET /donations/campaign/:campaignId - Not Found (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/donations/campaign/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "donations",
+                "campaign",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /donations/:id - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1936,7 +2391,73 @@
           ]
         },
         {
-          "name": "Update Donation Message (200)",
+          "name": "GET /donations/:id - Invalid ID (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/donations/invalid-id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "donations",
+                "invalid-id"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /donations/:id - Not Found (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/donations/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "donations",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /donations/:id - Success (200)",
           "request": {
             "method": "PUT",
             "header": [
@@ -1982,7 +2503,99 @@
           ]
         },
         {
-          "name": "Stream Campaign Donations CSV Masked (200)",
+          "name": "PUT /donations/:id - Validation Error (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/donations/{{donationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "donations",
+                "{{donationId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"invalid_status\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /donations/:id - Forbidden for Coordinator (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/donations/{{donationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "donations",
+                "{{donationId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Blocked edit\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /campaigns/:id/donations/export - Stream Masked CSV (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -2018,7 +2631,7 @@
           ]
         },
         {
-          "name": "Stream Campaign Donations CSV Forbidden for Donor (403)",
+          "name": "GET /campaigns/:id/donations/export - Forbidden for Donor (403)",
           "request": {
             "method": "GET",
             "header": [
@@ -2053,7 +2666,7 @@
           ]
         },
         {
-          "name": "Stream Sample CSV File Masking & Bad Rows Report (200)",
+          "name": "POST /campaigns/:id/donations/mask-csv - Stream CSV File & Bad Rows (200)",
           "request": {
             "method": "POST",
             "header": [
@@ -2102,7 +2715,55 @@
           ]
         },
         {
-          "name": "Stream Missing CSV File Error (404)",
+          "name": "POST /campaigns/:id/donations/mask-csv - Invalid Input Path (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns/{{campaignId}}/donations/mask-csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns",
+                "{{campaignId}}",
+                "donations",
+                "mask-csv"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inputFile\": \"../secret.csv\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /campaigns/:id/donations/mask-csv - Missing File (404)",
           "request": {
             "method": "POST",
             "header": [
@@ -2155,7 +2816,7 @@
       "name": "06 - Campaign Updates (Bharath)",
       "item": [
         {
-          "name": "Create Campaign Update Forbidden for Donor (403)",
+          "name": "POST /campaign-updates - Forbidden for Donor (403)",
           "request": {
             "method": "POST",
             "header": [
@@ -2200,7 +2861,7 @@
           ]
         },
         {
-          "name": "Create Campaign Update Validation Error (400)",
+          "name": "POST /campaign-updates - Validation Error (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -2245,7 +2906,7 @@
           ]
         },
         {
-          "name": "Create Campaign Update Success (201)",
+          "name": "POST /campaign-updates - Success (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -2291,7 +2952,7 @@
           ]
         },
         {
-          "name": "List All Campaign Updates (200)",
+          "name": "GET /campaign-updates - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -2323,7 +2984,34 @@
           ]
         },
         {
-          "name": "List Updates By Campaign JOIN (200)",
+          "name": "GET /campaign-updates - Unauthorized (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/campaign-updates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaign-updates"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /campaign-updates/campaign/:campaignId - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -2357,7 +3045,41 @@
           ]
         },
         {
-          "name": "Get Campaign Update By ID (200)",
+          "name": "GET /campaign-updates/campaign/:campaignId - Not Found (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaign-updates/campaign/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaign-updates",
+                "campaign",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /campaign-updates/:id - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -2390,7 +3112,73 @@
           ]
         },
         {
-          "name": "Update Campaign Update Success (200)",
+          "name": "GET /campaign-updates/:id - Invalid ID (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaign-updates/invalid-id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaign-updates",
+                "invalid-id"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /campaign-updates/:id - Not Found (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaign-updates/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaign-updates",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /campaign-updates/:id - Success (200)",
           "request": {
             "method": "PUT",
             "header": [
@@ -2434,6 +3222,98 @@
               }
             }
           ]
+        },
+        {
+          "name": "PUT /campaign-updates/:id - Validation Error (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaign-updates/{{updateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaign-updates",
+                "{{updateId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"milestonePercent\": 200\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /campaign-updates/:id - Forbidden for Donor (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaign-updates/{{updateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaign-updates",
+                "{{updateId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"milestonePercent\": 40\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -2441,7 +3321,7 @@
       "name": "07 - Receipts & Async Files (Dinesh)",
       "item": [
         {
-          "name": "Create Duplicate Receipt Conflict (409)",
+          "name": "POST /receipts - Duplicate Receipt Conflict (409)",
           "request": {
             "method": "POST",
             "header": [
@@ -2486,7 +3366,7 @@
           ]
         },
         {
-          "name": "Create Receipt Validation Error (400)",
+          "name": "POST /receipts - Validation Error (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -2531,7 +3411,7 @@
           ]
         },
         {
-          "name": "List Receipts (200)",
+          "name": "GET /receipts - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -2563,7 +3443,34 @@
           ]
         },
         {
-          "name": "Get Receipt By ID JOIN (200)",
+          "name": "GET /receipts - Unauthorized (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/receipts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "receipts"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /receipts/:id - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -2596,7 +3503,73 @@
           ]
         },
         {
-          "name": "Read Receipt Text File via fs/promises (200)",
+          "name": "GET /receipts/:id - Invalid ID (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/receipts/invalid-id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "receipts",
+                "invalid-id"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /receipts/:id - Not Found (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/receipts/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "receipts",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /receipts/:id/file - Success (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -2631,7 +3604,41 @@
           ]
         },
         {
-          "name": "Update Receipt & Regenerate File (200)",
+          "name": "GET /receipts/:id/file - Not Found (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/receipts/000000000000000000000001/file",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "receipts",
+                "000000000000000000000001",
+                "file"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /receipts/:id - Success & Regenerate File (200)",
           "request": {
             "method": "PUT",
             "header": [
@@ -2677,7 +3684,53 @@
           ]
         },
         {
-          "name": "Update Receipt Forbidden for Donor (403)",
+          "name": "PUT /receipts/:id - Validation Error (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/receipts/{{receiptId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "receipts",
+                "{{receiptId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": 12345\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /receipts/:id - Forbidden for Donor (403)",
           "request": {
             "method": "PUT",
             "header": [
@@ -2721,47 +3774,9 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "08 - Cleanup Deletes (204 & 403/404)",
-      "item": [
-        {
-          "name": "Delete Campaign Update (204)",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{coordinatorToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/campaign-updates/{{updateId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "campaign-updates",
-                "{{updateId}}"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
-                ]
-              }
-            }
-          ]
         },
         {
-          "name": "Delete Receipt Forbidden for Donor (403)",
+          "name": "DELETE /receipts/:id - Forbidden for Donor (403)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -2794,7 +3809,7 @@
           ]
         },
         {
-          "name": "Delete Receipt by Admin (204)",
+          "name": "DELETE /receipts/:id - Admin Delete Before Re-issue (204)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -2827,7 +3842,256 @@
           ]
         },
         {
-          "name": "Delete Donation by Admin (204)",
+          "name": "POST /receipts - Create New Receipt Success (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/receipts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "receipts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"donationId\": \"{{donationId}}\",\n  \"notes\": \"Re-issued official receipt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().data; pm.collectionVariables.set(\"receiptId\", d.id || d._id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 - Cleanup Deletes (204, 403, 404)",
+      "item": [
+        {
+          "name": "DELETE /campaign-updates/:id - Forbidden for Donor (403)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaign-updates/{{updateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaign-updates",
+                "{{updateId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /campaign-updates/:id - Success (204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaign-updates/{{updateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaign-updates",
+                "{{updateId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /campaign-updates/:id - Not Found (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaign-updates/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaign-updates",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /receipts/:id - Success (204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/receipts/{{receiptId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "receipts",
+                "{{receiptId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /receipts/:id - Not Found (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/receipts/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "receipts",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /donations/:id - Forbidden for Donor (403)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/donations/{{donationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "donations",
+                "{{donationId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /donations/:id - Success (204)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -2860,7 +4124,73 @@
           ]
         },
         {
-          "name": "Delete Campaign (204)",
+          "name": "DELETE /donations/:id - Not Found (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/donations/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "donations",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /campaigns/:id - Forbidden for Donor (403)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns/{{campaignId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns",
+                "{{campaignId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /campaigns/:id - Success (204)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -2893,7 +4223,73 @@
           ]
         },
         {
-          "name": "Delete Unverified NGO (204)",
+          "name": "DELETE /campaigns/:id - Not Found (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/campaigns/000000000000000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "campaigns",
+                "000000000000000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /ngos/:id - Forbidden for Donor (403)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{donorToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ngos/{{unverifiedNgoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ngos",
+                "{{unverifiedNgoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /ngos/:id - Unverified NGO (204)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -2926,7 +4322,7 @@
           ]
         },
         {
-          "name": "Delete Verified NGO (204)",
+          "name": "DELETE /ngos/:id - Verified NGO (204)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -2959,7 +4355,7 @@
           ]
         },
         {
-          "name": "Delete Missing NGO (404)",
+          "name": "DELETE /ngos/:id - Not Found (404)",
           "request": {
             "method": "DELETE",
             "header": [
